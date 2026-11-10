@@ -26,6 +26,11 @@ module DaVinciDTRTestKit
   #   is a Hash of `instructions` and a `statement` completing "I attest that ...", which Inferno lays
   #   out in the standard true / false attestation format. If neither is set, the standard message is
   #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
+  # - qp_unchanged_since: (Optional) set to true if Inferno should respond to any $questionnaire-package
+  #   request that includes a `changedsince` parameter that nothing has changed: a 200 Parameters
+  #   response with only an informational outcome. Checked before qp_single_use.
+  # - interaction_instructions: (Optional) markdown that the interaction wait dialog shows between
+  #   its default introduction and its closing sentence with the link to continue.
   # - qp_response_template_*: (Required) one of the following must be set to specified
   #   to indicate the source of the template that Inferno will use to build for responses
   #   to $questionnaire-package operation requests. Templates come in the form of a FHIR
