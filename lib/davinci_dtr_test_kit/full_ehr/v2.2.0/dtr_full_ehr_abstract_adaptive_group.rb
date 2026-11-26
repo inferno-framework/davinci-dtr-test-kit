@@ -29,13 +29,9 @@ module DaVinciDTRTestKit
   #   is a Hash of `instructions` and a `statement` completing "I attest that ...", which Inferno lays
   #   out in the standard true / false attestation format. If neither is set, the standard message is
   #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
-  # - qp_unchanged_since: (Optional) set to true if Inferno should respond to any $questionnaire-package
-  #   request that includes a `changedsince` parameter, once Inferno has returned a package in this
-  #   workflow, that nothing has changed: a 200 Parameters response with only an informational
-  #   outcome. Checked before qp_single_use. When set,
-  #   $next-question also accepts Questionnaires returned during earlier waits of the same workflow.
-  # - dtr_interaction_tag: (Optional) set on an individual interaction wait test to add a tag to the
-  #   requests received during that wait, so that later tests can tell the waits of a group apart.
+  # - skip_if_attested_false: (Optional) set on an interaction wait test that continues an earlier
+  #   wait in the same group, to the id of that earlier wait. The test skips instead of waiting
+  #   when the tester attested false to the earlier wait.
   # - qp_response_template_*: (Required) one of the following must be set to specified
   #   to indicate the source of the template that Inferno will use to build for responses
   #   to $questionnaire-package operation requests. Templates come in the form of a FHIR
@@ -121,26 +117,6 @@ module DaVinciDTRTestKit
       title '$next-question'
       test from: :dtr_full_ehr_v220_nq_request_validation
       test from: :dtr_full_ehr_v220_nq_response_validation
-    end
-
-    # For scenarios that extend this group and need the tester to complete the interaction in
-    # more than one step.
-    def self.interaction_group
-      all_children.find { |child| child.title == 'Interaction' }
-    end
-
-    def self.interaction_wait_tests
-      interaction_group.all_children.select { |child| child < DTRFullEHRV220InteractionWaitTest }
-    end
-
-    # Adds another interaction wait test to the Interaction group, right after the existing wait
-    # test(s), so that the verification tests still follow all the waits. Takes the same arguments
-    # as `test from: :dtr_full_ehr_v220_interaction_wait`, including a new `id`.
-    def self.add_interaction_wait(**)
-      wait_test = interaction_group.test(from: :dtr_full_ehr_v220_interaction_wait, **)
-      interaction_group.all_children.delete(wait_test)
-      interaction_group.all_children.insert(interaction_group.all_children.index(interaction_wait_tests.last) + 1,
-                                            wait_test)
     end
   end
 end
