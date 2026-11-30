@@ -40,7 +40,7 @@ module DaVinciDTRTestKit
       skip_if requests.blank?, 'A $next-question request must be made prior to running this test'
 
       requests.each_with_index do |qp_request, request_index|
-        unless qp_request.url == next_url
+        unless same_url?(qp_request.url, next_url)
           add_request_message(
             'error',
             "Request made to wrong URL: #{qp_request.url}. Should instead be to #{next_url}.",

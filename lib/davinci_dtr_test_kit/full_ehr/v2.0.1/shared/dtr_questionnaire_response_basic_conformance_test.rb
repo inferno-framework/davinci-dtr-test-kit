@@ -23,7 +23,7 @@ module DaVinciDTRTestKit
     end
 
     run do
-      assert request.url == questionnaire_response_url,
+      assert same_url?(request.url, questionnaire_response_url),
              "Request made to wrong URL: #{request.url}. Should instead be to #{questionnaire_response_url}"
 
       verify_basic_conformance(request.request_body, profile_url)

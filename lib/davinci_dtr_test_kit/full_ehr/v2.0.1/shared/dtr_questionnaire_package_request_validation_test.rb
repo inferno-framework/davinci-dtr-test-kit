@@ -27,7 +27,7 @@ module DaVinciDTRTestKit
       load_tagged_requests qp_tag
       skip_if request.blank?, 'A Questionnaire Package request must be made prior to running this test'
 
-      assert request.url == questionnaire_package_url,
+      assert same_url?(request.url, questionnaire_package_url),
              "Request made to wrong URL: #{request.url}. Should instead be to #{questionnaire_package_url}."
 
       assert_valid_json(request.request_body)
