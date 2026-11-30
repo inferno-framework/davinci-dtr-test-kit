@@ -133,11 +133,14 @@ module DaVinciDTRTestKit
       end
     end
 
+    # The auth checks compare against this suite's own endpoints (its token URL is the aud), not the 2.0.1 suite's.
     group from: :dtr_client_payer_auth_smart,
+          config: { options: { endpoint_suite_id: :dtr_full_ehr_v220 } },
           required_suite_options: {
             client_type: DTRFullEHROptions::SMART_BACKEND_SERVICES_CONFIDENTIAL_ASYMMETRIC
           }
     group from: :dtr_client_payer_auth_udap,
+          config: { options: { endpoint_suite_id: :dtr_full_ehr_v220 } },
           required_suite_options: {
             client_type: DTRFullEHROptions::UDAP_CLIENT_CREDENTIALS
           }
