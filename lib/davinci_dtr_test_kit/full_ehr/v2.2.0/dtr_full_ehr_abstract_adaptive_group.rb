@@ -20,11 +20,12 @@ module DaVinciDTRTestKit
   # - qp_single_use: (Optional) set to true if Inferno should return only one successful
   #   response to the $questionnaire-package operation during the interaction.
   #   If set, subsequent calls to the operation will return an OperationOutcome.
-  # - interaction_message: (Optional) markdown that replaces the start of the interaction
-  #   wait message (everything before the endpoint details), for scenarios that need specific
-  #   instructions. Use `%<continuation_url>s` where the link to continue belongs, and optionally
-  #   `%<attest_false_url>s` for a link that continues while failing the wait, when the wait doubles
-  #   as a true / false attestation. If not set, the standard message is used.
+  # - interaction_message / interaction_attestation: (Optional, set at most one) customize the start
+  #   of the interaction wait message (everything before the endpoint details). interaction_message
+  #   is markdown with `%<continuation_url>s` where the link to continue belongs. interaction_attestation
+  #   is a Hash of `instructions` and a `statement` completing "I attest that ...", which Inferno lays
+  #   out in the standard true / false attestation format. If neither is set, the standard message is
+  #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
   # - qp_response_template_*: (Required) one of the following must be set to specified
   #   to indicate the source of the template that Inferno will use to build for responses
   #   to $questionnaire-package operation requests. Templates come in the form of a FHIR

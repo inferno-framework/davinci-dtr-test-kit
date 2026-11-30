@@ -34,27 +34,21 @@ module DaVinciDTRTestKit
                                                 'parameters_questionnaire_answer_origin_adaptive.json'),
         nq_questionnaire_template_fixture: File.join('answer_origin',
                                                      'answer_origin_adaptive_next_question_template.json'),
-        interaction_message: <<~MESSAGE
-          Inferno will wait while the tester uses the system to complete Inferno's answer origin
-          Questionnaire, retrieved from Inferno's simulated payer server.
+        interaction_attestation: {
+          instructions: <<~INSTRUCTIONS,
+            Inferno will wait while the tester uses the DTR client to complete Inferno's answer origin
+            Questionnaire, retrieved from Inferno's simulated payer server.
 
-          Launch DTR for a Patient that has a recorded first and last name, and complete the
-          Questionnaire as its questions describe:
-          - **Last Name (don't change)**: leave the pre-populated last name as it is.
-          - **Preferred First Name (update)**: change the pre-populated first name to something else.
-          - **New Information (add details)**: type in any details.
-
-          When you're done, attest to the following:
-
-          I attest that the Questionnaire was completed and saved to the EHR with its fields changed
-          exactly as described above: Last Name left unchanged, Preferred First Name changed, and New
-          Information filled in.
-
-          [Click here](%<continuation_url>s) if the above statement is **true**.
-
-          [Click here](%<attest_false_url>s) if the above statement is **false**. Inferno will still
-          evaluate the requests made during this interaction.
-        MESSAGE
+            Launch DTR for a Patient that has a recorded first and last name, and complete the
+            Questionnaire as its questions describe:
+            - **Last Name (don't change)**: leave the pre-populated last name as it is.
+            - **Preferred First Name (update)**: change the pre-populated first name to something else.
+            - **New Information (add details)**: type in any details.
+          INSTRUCTIONS
+          statement: 'the Questionnaire was completed and saved to the EHR with its fields changed exactly ' \
+                     'as described above: Last Name left unchanged, Preferred First Name changed, and New ' \
+                     'Information filled in.'
+        }
       }
     )
 
