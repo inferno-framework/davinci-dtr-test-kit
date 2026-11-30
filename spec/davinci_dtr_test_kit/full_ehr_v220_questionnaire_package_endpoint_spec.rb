@@ -157,6 +157,27 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     def param_names
       JSON.parse(last_response.body).fetch('parameter', []).map { |p| p['name'] }
     end
+    it 'keeps the extensions on primitive values a pasted template carries (issue 152)' do
+      xhtml = [{ url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml',
+                 valueString: '<div xmlns="http://www.w3.org/1999/xhtml"><b>correct</b></div>' }]
+      template = {
+        resourceType: 'Parameters',
+        parameter: [{ name: 'PackageBundle',
+                      resource: { resourceType: 'Bundle', type: 'collection',
+                                  entry: [{ fullUrl: 'urn:uuid:1',
+                                            resource: { resourceType: 'Questionnaire', status: 'active',
+                                                        item: [{ linkId: '1', type: 'string', text: 'correct?',
+                                                                 _text: { extension: xhtml } }] } }] } }]
+      }.to_json
+      run(input_template_test, client_id:, qp_response_template: template)
+
+      post_with_token
+
+      expect(last_response.status).to eq(200)
+      item = JSON.parse(last_response.body).dig('parameter', 0, 'resource', 'entry', 0, 'resource', 'item', 0)
+      expect(item.dig('_text', 'extension', 0, 'url')).to eq('http://hl7.org/fhir/StructureDefinition/rendering-xhtml')
+    end
+
     it 'returns 500 with OperationOutcome when no response template source is configured' do
       run(no_template_test, client_id:)
 
