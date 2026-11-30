@@ -25,6 +25,24 @@ module DaVinciDTRTestKit
   REGISTRATION_PATH = "#{AUTH_SERVER_PATH}/register".freeze
 
   module URLs
+    # Whether two URLs name the same address. A URL Inferno records may carry the scheme's default port (":443" for https)
+    # when a proxy reports it, though the client sent none; the two are the same address (RFC 3986, section 6.2.3).
+    def self.same_url?(given, expected)
+      normalized_url(given) == normalized_url(expected)
+    end
+
+    def self.normalized_url(url)
+      uri = URI.parse(url.to_s)
+      # URI#to_s leaves the port out when it is the scheme's default.
+      uri.normalize.to_s
+    rescue URI::InvalidURIError
+      url.to_s
+    end
+
+    def same_url?(given, expected)
+      URLs.same_url?(given, expected)
+    end
+
     def base_url
       @base_url ||= "#{Inferno::Application['base_url']}/custom/#{suite_id}"
     end

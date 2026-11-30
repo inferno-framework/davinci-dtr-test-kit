@@ -49,7 +49,7 @@ module DaVinciDTRTestKit
           end
 
           expected_next_question_url = "#{adaptive_url.chomp('/')}/Questionnaire/$next-question"
-          matching_request = next_question_requests.find { |request| request.url == expected_next_question_url }
+          matching_request = next_question_requests.find { |request| URLs.same_url?(request.url, expected_next_question_url) }
 
           if matching_request.nil?
             add_message(
