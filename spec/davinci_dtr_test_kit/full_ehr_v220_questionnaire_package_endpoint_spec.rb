@@ -55,6 +55,16 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
   end
 
   # Fixture path (missing file): exercises the file-not-found error path
+  let(:adaptive_fixture_test) do
+    Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+      id :dtr_full_ehr_v220_qp_endpoint_spec_adaptive_fixture_test
+      config options: {
+        qp_response_template_fixture: File.join('dinner_adaptive', 'parameters_questionnaire_dinner_order_adaptive.json'),
+        dtr_workflow_tag: nil
+      }
+    end
+  end
+
   let(:missing_fixture_test) do
     Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
       id :dtr_full_ehr_v220_qp_endpoint_spec_missing_fixture_test
@@ -157,6 +167,19 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     def param_names
       JSON.parse(last_response.body).fetch('parameter', []).map { |p| p['name'] }
     end
+    it 'names this server as the adaptive form\'s, as DTR 2.2.0 asks (#150)' do
+      run(adaptive_fixture_test, client_id:)
+
+      post_with_token
+
+      expect(last_response.status).to eq(200)
+      form = JSON.parse(last_response.body)['parameter'].flat_map { |p| p.dig('resource', 'entry') || [] }
+        .map { |entry| entry['resource'] }.find { |r| r['resourceType'] == 'Questionnaire' }
+      adaptive = form['extension'].find { |e| e['url'].end_with?('sdc-questionnaire-questionnaireAdaptive') }
+      expect(adaptive).not_to have_key('valueBoolean')
+      expect(adaptive['valueUrl']).to end_with("/custom/#{suite_id}/fhir")
+    end
+
     it 'returns 500 with OperationOutcome when no response template source is configured' do
       run(no_template_test, client_id:)
 

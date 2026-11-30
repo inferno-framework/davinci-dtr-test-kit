@@ -101,11 +101,30 @@ module DaVinciDTRTestKit
           )
         )
         result.parameter.each { |param| strip_inferno_extensions(param) } if result.is_a?(FHIR::Parameters)
+        point_adaptive_forms_here(result) if template_from_fixture? && result.is_a?(FHIR::Parameters)
         result
       rescue FhirpathServiceError => e
         raise if template_from_fixture?
 
         operation_outcome('error', 'invalid', e.message)
+      end
+
+      ADAPTIVE_EXTENSION = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive'
+
+      # DTR 2.2.0's adaptive form names the server that asks its next questions (its questionnaireAdaptive is a url, where SDC
+      # also allows true). The kit's own fixtures say true; the server is this one, where the client asked for the package.
+      def point_adaptive_forms_here(parameters)
+        parameters.parameter.map(&:resource).grep(FHIR::Bundle).flat_map(&:entry).map(&:resource)
+          .grep(FHIR::Questionnaire).flat_map(&:extension).each do |extension|
+          next unless extension.url == ADAPTIVE_EXTENSION && extension.valueBoolean == true
+
+          extension.valueBoolean = nil
+          extension.valueUrl = request_fhir_base_url
+        end
+      end
+
+      def request_fhir_base_url
+        request.url.split('?').first.delete_suffix(QUESTIONNAIRE_PACKAGE_PATH.delete_prefix(FHIR_BASE_PATH))
       end
 
       # ***********************************************************************
