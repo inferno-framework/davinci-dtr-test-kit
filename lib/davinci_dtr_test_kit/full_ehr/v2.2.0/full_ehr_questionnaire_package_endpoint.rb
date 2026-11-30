@@ -2,6 +2,7 @@ require 'udap_security_test_kit'
 require_relative '../endpoints/mock_payer'
 require_relative '../../cross_suite/fhirpath_utils'
 require_relative '../../cross_suite/response_selection_utils'
+require_relative '../../cross_suite/primitive_extensions'
 require_relative '../fixture_loader'
 require_relative '../../tags'
 
@@ -35,7 +36,7 @@ module DaVinciDTRTestKit
         return if response.status == 401 # response set in update_result (expired token handling there)
 
         response.format = 'application/fhir+json'
-        response.body = response_body.to_json
+        response.body = response_json
         response.status = if response_body.is_a?(FHIR::OperationOutcome)
                             400
                           else
@@ -66,6 +67,17 @@ module DaVinciDTRTestKit
 
       def response_body
         @response_body ||= build_response_body
+      end
+
+      # The response as JSON, with the extensions on primitive values a pasted template carried (rendering-xhtml on
+      # an item's text, for one), which the FHIR models drop when it is parsed (issue 152).
+      def response_json
+        body = response_body # reads the template, which sets @template_json
+        return body.to_json unless @template_json.present? && body.is_a?(FHIR::Parameters)
+
+        PrimitiveExtensions.restore(JSON.parse(body.to_json), JSON.parse(@template_json)).to_json
+      rescue JSON::ParserError
+        response_body.to_json
       end
 
       def build_response_body
@@ -181,6 +193,7 @@ module DaVinciDTRTestKit
                                    "No response template provided by the user in input '#{title}'.")
         end
 
+        @template_json = value
         parse_parameters_input_template(value, title)
       end
 
