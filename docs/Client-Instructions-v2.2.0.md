@@ -65,6 +65,36 @@ to display and interact with the Questionnaire. However, it can and does check
 the client's requests and Inferno's simulated responses for conformance to
 DTR profiles and requirements.
 
+## Standard Questionnaire Tests Execution
+
+The "Standard Questionnaire" group checks that the client can complete a standard
+(not adaptive) Questionnaire. It must be executed after the group "1 Client
+Registration". Inferno always returns its Standard Questionnaire, which
+has five questions, each labeled with what it demonstrates:
+1. **Last Name (pre-populated)**: required, pre-populated with the patient's last name using
+   an `initialExpression`.
+2. **First Name (choose from candidates)**: required, offers the patient's given names as
+   candidates using a `candidateExpression`.
+3. **Full Name (calculated)**: read-only, calculated from the first and last name answers using
+   a `calculatedExpression`.
+4. **Add a Comment?**: enables the next question when answered yes.
+5. **Comment (required when enabled)**: required, but only once it is enabled.
+
+All expressions are FHIRPath, so no CQL Libraries are needed. Testers must launch DTR for a
+Patient that has a recorded first (given) and last name.
+
+In the "User Action Required" dialog, testers retrieve the Questionnaire, review how it loaded,
+choose a first name from the candidates, change the last name, clear it, and enter it again,
+answer yes to Add a Comment? and fill in the comment, then mark the form as complete and save
+it. To continue, they attest, true or false, that these steps were followed. Attesting false
+fails that test and Inferno still evaluates the rest. Inferno then asks testers to confirm the
+standard rendering and storage statements and, separately, that:
+1. Last Name, the First Name candidates, and Full Name were populated when the form loaded.
+2. Required items without an answer were flagged while the form was being filled out.
+3. Full Name was recalculated, Comment was enabled, and validation flags appeared and went
+   away as answers changed.
+4. The DTR client let the user mark the form as complete and did not do so automatically.
+
 ## Error Handling Tests Execution
 
 The "Error Handling" group checks how the client handles a problem with a
