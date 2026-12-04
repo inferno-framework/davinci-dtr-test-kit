@@ -245,6 +245,8 @@ module DaVinciDTRTestKit
 
       def questionnaire_template_from_fixture
         fixture = FixtureLoader.instance[test.config.options[:nq_questionnaire_template_fixture]]
+        return matching_fixture_questionnaire_template(fixture) if fixture.is_a?(Array)
+
         unless fixture.is_a?(FHIR::Questionnaire)
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
             'dtr $next-question response template fixture',
@@ -253,6 +255,18 @@ module DaVinciDTRTestKit
           )
         end
         fixture
+      end
+
+      # A fixture with several template Questionnaires, such as versions of the same Questionnaire, is used
+      # through the one that matches the requested Questionnaire's url and version.
+      def matching_fixture_questionnaire_template(fixture)
+        matching = questionnaires_from_template_fixture(fixture).find do |questionnaire|
+          questionnaire_template_matches_request?(questionnaire)
+        end
+        return matching if matching.present?
+
+        requested = questionnaire_canonical_url(request_questionnaire)
+        operation_outcome('error', 'invalid', "No $next-question template Questionnaire matches #{requested}.")
       end
 
       def questionnaire_template_from_input

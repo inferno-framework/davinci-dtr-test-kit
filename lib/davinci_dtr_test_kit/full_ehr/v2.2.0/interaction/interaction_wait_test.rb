@@ -282,7 +282,8 @@ module DaVinciDTRTestKit
     def next_question_templates
       @next_question_templates ||=
         if config.options[:nq_questionnaire_template_fixture].present?
-          [FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]].grep(FHIR::Questionnaire)
+          fixture = FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]
+          questionnaires_from_template_fixture(fixture)
         elsif config.options[:nq_questionnaire_template_input].present?
           questionnaires_from_template_value(send(config.options[:nq_questionnaire_template_input]))
         else

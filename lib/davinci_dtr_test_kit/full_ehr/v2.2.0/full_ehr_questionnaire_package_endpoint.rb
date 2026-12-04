@@ -246,7 +246,7 @@ module DaVinciDTRTestKit
         fixture_path = test.config.options[:nq_questionnaire_template_fixture]
         input_name = test.config.options[:nq_questionnaire_template_input]
         if fixture_path.present?
-          [FixtureLoader.instance[fixture_path]].grep(FHIR::Questionnaire)
+          questionnaires_from_template_fixture(FixtureLoader.instance[fixture_path])
         elsif input_name.present?
           value = JSON.parse(result.input_json).find { |input| input['name'] == input_name }&.dig('value')
           value.present? ? questionnaires_from_template_value(value) : []
