@@ -31,14 +31,22 @@ module DaVinciDTRTestKit
         canonical = request_questionnaire_canonical(request)
         next unless expired_canonical?(canonical) && request_time(request) > first_expiry_time
 
-        add_request_message('error',
-                            "After Inferno returned #{canonical} as expired, the client sent a $next-question " \
-                            'request to continue a QuestionnaireResponse for it.', index)
+        add_request_message('error', continued_message(canonical), index)
       end
 
       assert_no_error_messages(
         "#{requests_with_errors_prefix}The client continued the expired Questionnaire. See Messages for details."
       )
+    end
+
+    def continued_message(canonical)
+      if canonical.include?('|')
+        "After Inferno returned #{canonical} as expired, the client sent a $next-question request to continue " \
+          'a QuestionnaireResponse for it.'
+      else
+        "After Inferno returned #{expired_canonicals.join(', ')} as expired, the client sent a $next-question " \
+          "request for #{canonical} without a version, so Inferno counts it as continuing the expired version."
+      end
     end
   end
 end

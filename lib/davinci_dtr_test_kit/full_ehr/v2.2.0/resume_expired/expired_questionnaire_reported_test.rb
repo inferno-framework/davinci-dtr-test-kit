@@ -9,9 +9,8 @@ module DaVinciDTRTestKit
     title 'Client reports the expired Questionnaire to the payer'
     description %(
       The DTR IG [recommends](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-124)
-      that if an expired Questionnaire is retrieved when it wasn't explicitly requested by referring to
-      a canonical version, but instead by passing in the relevant order(s) and/or context id, the DTR
-      client report an error to the payer. The IG's operation for reporting Questionnaire errors to the
+      that the DTR client report an error to the payer when it retrieves an expired Questionnaire without
+      having asked for that version explicitly. The IG's operation for reporting Questionnaire errors to the
       payer is
       [`$log-questionnaire-errors`](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html).
 
