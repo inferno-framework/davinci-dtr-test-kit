@@ -11,6 +11,12 @@ module DaVinciDTRTestKit
       questionnaire_jsons.filter_map { |questionnaire_json| parse_template_questionnaire(questionnaire_json) }
     end
 
+    # The Questionnaires in a $next-question template fixture loaded by FixtureLoader, which holds either
+    # one Questionnaire or a JSON array of them (such as several versions of the same Questionnaire).
+    def questionnaires_from_template_fixture(fixture)
+      (fixture.is_a?(Array) ? fixture : [fixture]).grep(FHIR::Questionnaire)
+    end
+
     def parse_template_questionnaire(questionnaire_json)
       parsed = FHIR.from_contents(questionnaire_json.to_json)
       parsed if parsed.is_a?(FHIR::Questionnaire)

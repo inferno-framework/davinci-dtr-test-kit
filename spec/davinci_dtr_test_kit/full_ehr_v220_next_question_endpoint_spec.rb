@@ -630,6 +630,101 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
         expect(parsed['resourceType']).to eq('OperationOutcome')
         expect(parsed['issue'].first['details']['text']).to include('FHIRPath service returned 422')
       end
+
+      context 'when the fixture is a JSON array of versions of the same Questionnaire' do
+        let(:expiring_url) do
+          'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
+        end
+
+        # The Resume an Expired Questionnaire templates: versions 1 and 2 of one canonical URL.
+        let(:versions_fixture_test) do
+          Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+            id :dtr_full_ehr_v220_nq_endpoint_spec_versions_fixture
+            input :qp_response_template, optional: true
+            config options: {
+              qp_response_template_input: 'qp_response_template',
+              nq_questionnaire_template_fixture:
+                'resume_expired/resume_expired_adaptive_next_question_templates.json',
+              dtr_workflow_tag: nil
+            }
+          end
+        end
+
+        def adaptive_questionnaire(version)
+          FHIR::Questionnaire.new(
+            id: 'expiring', url: expiring_url, version:, status: 'draft',
+            extension: [FHIR::Extension.new(
+              url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive',
+              valueBoolean: true
+            )]
+          )
+        end
+
+        def package_json(*versions)
+          FHIR::Parameters.new(
+            parameter: versions.map do |version|
+              FHIR::Parameters::Parameter.new(
+                name: 'packagebundle',
+                resource: FHIR::Bundle.new(type: 'collection',
+                                           entry: [FHIR::Bundle::Entry.new(resource: adaptive_questionnaire(version))])
+              )
+            end
+          ).to_json
+        end
+
+        def post_nq_for_version(version)
+          body = FHIR::Parameters.new(
+            parameter: [FHIR::Parameters::Parameter.new(
+              name: 'questionnaire-response',
+              resource: FHIR::QuestionnaireResponse.new(status: 'in-progress',
+                                                        contained: [adaptive_questionnaire(version)])
+            )]
+          ).to_json
+          header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+          post(nq_server_endpoint, body, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => nq_server_endpoint)
+        end
+
+        def returned_link_ids
+          JSON.parse(last_response.body).fetch('contained', [])
+            .find { |resource| resource['resourceType'] == 'Questionnaire' }
+            &.fetch('item', [])&.map { |item| item['linkId'] } || []
+        end
+
+        before do
+          # Question 2 of each version is gated on question 1 being answered, which it isn't yet.
+          stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
+            status: 200, body: [].to_json, headers: { 'Content-Type' => 'application/json' }
+          )
+        end
+
+        it 'returns the first question of version 1 when the client asks about version 1' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('1.0.0', '2.0.0'))
+          post_qp_with_token
+          post_nq_for_version('1.0.0')
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['question-1'])
+        end
+
+        it 'returns the first question of version 2 when the client asks about version 2' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('1.0.0', '2.0.0'))
+          post_qp_with_token
+          post_nq_for_version('2.0.0')
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['version-2-question-1'])
+        end
+
+        it 'returns 400 with OperationOutcome when no version in the fixture matches the requested version' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('3.0.0'))
+          post_qp_with_token
+          post_nq_for_version('3.0.0')
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to eq("No $next-question template Questionnaire matches #{expiring_url}|3.0.0.")
+        end
+      end
     end
 
     # -------------------------------------------------------------------

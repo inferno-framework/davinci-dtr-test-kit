@@ -1,0 +1,110 @@
+[
+  {
+    "resourceType": "Questionnaire",
+    "id": "inferno-resume-expired-adaptive-questionnaire-v1",
+    "text": {
+      "status": "generated",
+      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Version 1 of a minimal adaptive questionnaire for demonstrating that a client stops an in-progress QuestionnaireResponse when its Questionnaire expires. Each question is returned after the previous one is answered.</div>"
+    },
+    "extension": [
+      {
+        "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+        "valueUrl": "urn:inferno:dtr:simulated-payer-fhir-base"
+      },
+      {
+        "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+        "valueCoding": {
+          "system": "http://hl7.org/fhir/version-algorithm",
+          "code": "semver"
+        }
+      }
+    ],
+    "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire",
+    "version": "1.0.0",
+    "name": "InfernoResumeExpiredAdaptiveQuestionnaire",
+    "title": "Inferno Expiring Questionnaire (Adaptive), Version 1",
+    "status": "draft",
+    "subjectType": [
+      "Patient"
+    ],
+    "date": "2026-12-01",
+    "publisher": "Inferno",
+    "item": [
+      {
+        "linkId": "question-1",
+        "text": "Question 1 (answer before saving)",
+        "type": "string",
+        "required": true
+      },
+      {
+        "extension": [
+          {
+            "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+            "valueExpression": {
+              "language": "text/fhirpath",
+              "expression": "item.where(linkId = 'question-1').answer.value.ofType(string).exists()"
+            }
+          }
+        ],
+        "linkId": "question-2",
+        "text": "Question 2 (do not answer: save the form and close DTR)",
+        "type": "string",
+        "required": true
+      }
+    ]
+  },
+  {
+    "resourceType": "Questionnaire",
+    "id": "inferno-resume-expired-adaptive-questionnaire-v2",
+    "text": {
+      "status": "generated",
+      "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">Version 2 of a minimal adaptive questionnaire for demonstrating that a client stops an in-progress QuestionnaireResponse when its Questionnaire expires. It replaces version 1, and is completed instead of the expired version. Each question is returned after the previous one is answered.</div>"
+    },
+    "extension": [
+      {
+        "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+        "valueUrl": "urn:inferno:dtr:simulated-payer-fhir-base"
+      },
+      {
+        "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+        "valueCoding": {
+          "system": "http://hl7.org/fhir/version-algorithm",
+          "code": "semver"
+        }
+      }
+    ],
+    "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire",
+    "version": "2.0.0",
+    "name": "InfernoResumeExpiredAdaptiveQuestionnaire",
+    "title": "Inferno Expiring Questionnaire (Adaptive), Version 2",
+    "status": "draft",
+    "subjectType": [
+      "Patient"
+    ],
+    "date": "2026-12-01",
+    "publisher": "Inferno",
+    "item": [
+      {
+        "linkId": "version-2-question-1",
+        "text": "Version 2, question 1",
+        "type": "string",
+        "required": true
+      },
+      {
+        "extension": [
+          {
+            "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+            "valueExpression": {
+              "language": "text/fhirpath",
+              "expression": "item.where(linkId = 'version-2-question-1').answer.value.ofType(string).exists()"
+            }
+          }
+        ],
+        "linkId": "version-2-question-2",
+        "text": "Version 2, question 2 (answer to finish)",
+        "type": "string",
+        "required": true
+      }
+    ]
+  }
+]
