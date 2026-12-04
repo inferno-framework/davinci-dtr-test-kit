@@ -724,6 +724,18 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
           expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
             .to eq("No $next-question template Questionnaire matches #{expiring_url}|3.0.0.")
         end
+
+        it 'returns 400 with OperationOutcome when the request has no version and the fixture has several' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json(nil))
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to eq("The contained Questionnaire #{expiring_url} has no version, and Inferno has more than one " \
+                   'version of it (1.0.0, 2.0.0). The contained Questionnaire must have the version of the ' \
+                   'Questionnaire Inferno returned.')
+        end
       end
     end
 

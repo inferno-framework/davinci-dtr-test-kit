@@ -1091,6 +1091,110 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(contained.dig('effectivePeriod', 'end')).to eq(package_questionnaire.dig('effectivePeriod', 'end'))
         expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
       end
+
+      it 'returns the scenario package again, unexpired, to a request without changedsince after the expiry' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+        post_qp(with_changedsince: false)
+
+        expect(returned_questionnaires.map { |questionnaire| questionnaire['version'] }).to eq(['1.0.0'])
+        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
+      end
+
+      it 'expires version 1 again in a later changedsince request, between the first retrieval and that request' do
+        run(expiring_wait_test, client_id:)
+        before_first_retrieval = Time.now
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+        post_qp(with_changedsince: true)
+
+        expired = returned_questionnaires.first
+        expect(Time.iso8601(expired.dig('effectivePeriod', 'end')))
+          .to be_between(before_first_retrieval.floor - 1, Time.now)
+      end
+
+      it 'reports nothing changed when the only earlier request was itself answered that nothing changed' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: true)
+        post_qp(with_changedsince: true)
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'reports nothing changed when the only earlier request failed' do
+        run(expiring_wait_test, client_id:)
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, FHIR::Patient.new.to_json,
+             'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
+        expect(last_response.status).to eq(400)
+
+        post_qp(with_changedsince: true)
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'does not expire a Questionnaire whose control extension is valueBoolean false' do
+        path = 'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
+        template = JSON.parse(DaVinciDTRTestKit::FixtureLoader.instance[path].to_json)
+        marker = template['parameter'].first['resource']['entry'].first['resource']['extension']
+          .find { |extension| extension['url'].end_with?('extension-expired-since-last-retrieval') }
+        marker['valueBoolean'] = false
+        allow(DaVinciDTRTestKit::FixtureLoader.instance).to receive(:[]).and_call_original
+        allow(DaVinciDTRTestKit::FixtureLoader.instance).to receive(:[]).with(path)
+          .and_return(FHIR.from_contents(template.to_json))
+
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+
+        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
+        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
+      end
+
+      it 'ignores the changedsince template when the scenario template comes from an input' do
+        input_with_option_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_changedsince_template_input_test
+          input :qp_response_template, optional: true
+          config options: {
+            dtr_workflow_tag: 'resume_expired',
+            qp_response_template_input: 'qp_response_template',
+            qp_changedsince_response_template_fixture:
+              'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
+          }
+        end
+        package = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
+                                                     resource: FHIR::Bundle.new(type: 'collection') }])
+
+        run(input_with_option_test, client_id:, qp_response_template: package.to_json)
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+    end
+
+    context 'when the response template fixture is a JSON array' do
+      let(:array_fixture_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_array_fixture_test
+          config options: {
+            qp_response_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
+            dtr_workflow_tag: nil
+          }
+        end
+      end
+
+      it 'returns 500 naming the array, rather than failing on the array itself' do
+        run(array_fixture_test, client_id:)
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, valid_request_body,
+             'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
+
+        expect(last_response.status).to eq(500)
+        expect(JSON.parse(last_response.body).dig('issue', 0, 'details', 'text'))
+          .to include("Expected Parameters, got 'a JSON array'.")
+      end
     end
 
     context 'when supporting Library and ValueSet Bundles are configured' do

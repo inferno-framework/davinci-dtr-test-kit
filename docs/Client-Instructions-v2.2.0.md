@@ -136,7 +136,8 @@ adaptive Questionnaire with two versions of the same canonical URL, each with tw
 required questions. Inferno returns each question through $next-question once the
 previous one is answered.
 
-Inferno displays two "User Action Required" dialogs:
+Inferno displays four "User Action Required" dialogs. The first two guide testers
+through the interaction:
 1. In the first, testers retrieve version 1 of the Questionnaire and answer question 1,
    which gets question 2. Without answering question 2, they save the in-progress
    QuestionnaireResponse and close DTR.
@@ -147,18 +148,22 @@ Inferno displays two "User Action Required" dialogs:
    expired. Testers don't continue the saved QuestionnaireResponse, and instead complete
    and save version 2.
 
-In each dialog, testers attest whether they completed the step as described. Attesting
-false fails that test, and Inferno still checks the requests made. If testers attest
-false in the first dialog, there is nothing to resume, so Inferno skips the second.
+In each of these two dialogs, testers attest whether they completed the step as
+described. Attesting false fails that test, and Inferno still checks the requests made.
+If testers attest false in the first dialog, there is nothing to resume, so Inferno skips
+the second.
 
-Inferno then asks testers to confirm the same points as in groups 2.1 and 2.2.
+3. In the third, testers confirm the same points about how the Questionnaire was
+   displayed as in groups 2.1 and 2.2.
+4. After Inferno checks the requests, the fourth asks testers to attest that the client
+   told the user that the Questionnaire and its previously recorded content had expired,
+   and changed the status of the saved QuestionnaireResponse to `stopped`. Inferno
+   displays it only if it returned version 1 as expired.
 
 From the requests, Inferno checks that question 1 of version 1 was answered before saving
 and question 2 was not, that the resumed $questionnaire-package request included a valid
 `changedsince` timestamp, that the client made no $next-question request for version 1
-after Inferno returned it as expired, and that version 2 was completed. Testers then attest
-that the client told the user that the Questionnaire and its previously recorded content had
-expired, and changed the status of the saved QuestionnaireResponse to `stopped`.
+after Inferno returned it as expired, and that version 2 was completed.
 
 The optional `$log-questionnaire-errors` tests check that the client reported the expired
 Questionnaire to the payer with `$log-questionnaire-errors`, unless it asked for version 1

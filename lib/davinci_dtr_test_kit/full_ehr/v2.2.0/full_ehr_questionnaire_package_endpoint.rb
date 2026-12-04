@@ -114,6 +114,7 @@ module DaVinciDTRTestKit
 
         @changed_since_template =
           changedsince_parameter.present? &&
+          template_from_fixture? &&
           test.config.options[:qp_changedsince_response_template_fixture].present? &&
           first_package_retrieval_time.present?
       end
@@ -139,14 +140,14 @@ module DaVinciDTRTestKit
         false
       end
 
-      # A Questionnaire marked expired-since-last-retrieval in the template expired between the first
-      # package retrieval and this request: halfway between the two, so that a client clock a little off
-      # from Inferno's still sees the end in the past.
+      # A Questionnaire marked expired-since-last-retrieval (valueBoolean true) in the template expired
+      # between the first package retrieval and this request: halfway between the two, so that a client
+      # clock a little off from Inferno's still sees the end in the past.
       def expire_if_marked(questionnaire)
         marker = InfernoControlExtensions.find_extension(
           questionnaire, InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL
         )
-        return unless marker.present? && first_package_retrieval_time.present?
+        return unless marker&.valueBoolean == true && first_package_retrieval_time.present?
 
         questionnaire.effectivePeriod ||= FHIR::Period.new
         questionnaire.effectivePeriod.end = expiry_time
@@ -317,7 +318,7 @@ module DaVinciDTRTestKit
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
             'dtr $questionnaire-package response template fixture',
             'Invalid $questionnaire-package response template fixture: ' \
-            "Expected Parameters, got '#{fixture.resourceType}'."
+            "Expected Parameters, got '#{FixtureLoader.description(fixture)}'."
           )
         end
         fixture
