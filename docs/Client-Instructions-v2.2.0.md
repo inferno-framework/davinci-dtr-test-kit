@@ -97,7 +97,7 @@ have an `author` with a `practitioner` reference identifying the user.
 
 ## Resume a Questionnaire Tests Execution
 
-Group "2.3 Resume a Questionnaire" checks that the client can save an in-progress
+Group "2.4 Resume a Questionnaire" checks that the client can save an in-progress
 QuestionnaireResponse and resume it later. It must be executed after the group
 "1 Client Registration". Inferno always returns its Resume Questionnaire, an adaptive
 Questionnaire with three required questions. Inferno returns each question through
