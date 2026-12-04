@@ -23,6 +23,12 @@ module DaVinciDTRTestKit
   # - qp_single_use: (Optional) set to true if Inferno should return only one successful
   #   response to the $questionnaire-package operation during the interaction.
   #   If set, subsequent calls to the operation will return an OperationOutcome.
+  # - qp_changedsince_response_template_fixture: (Optional) set on an interaction wait test, to a
+  #   fixture path like qp_response_template_fixture. A $questionnaire-package request with
+  #   `changedsince`, made during that wait after Inferno returned a package in the workflow, gets a
+  #   response built from this template instead of the "nothing has changed" response. Questionnaires
+  #   in it marked with the expired-since-last-retrieval extension get an effectivePeriod.end between
+  #   the first package retrieval and the request.
   # - interaction_message / interaction_attestation: (Optional, set at most one) customize the start
   #   of the interaction wait message (everything before the endpoint details). interaction_message
   #   is markdown with `%<continuation_url>s` where the link to continue belongs. interaction_attestation

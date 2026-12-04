@@ -1007,6 +1007,92 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     # its Questionnaires reference them, along with the Libraries those depend on.
     # -------------------------------------------------------------------
 
+    context 'when the wait test sets a changedsince response template' do
+      let(:fhirpath_url) { "#{ENV.fetch('FHIRPATH_URL')}/evaluate" }
+      let(:changedsince) { '2026-11-04T20:30:04Z' }
+      let(:expiring_url) do
+        'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
+      end
+
+      # The Resume an Expired Questionnaire relaunch wait's configuration.
+      let(:expiring_wait_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_changedsince_template_test
+          config options: {
+            dtr_workflow_tag: 'resume_expired',
+            qp_response_template_fixture: 'resume_expired/parameters_questionnaire_resume_expired_adaptive.json',
+            nq_questionnaire_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
+            qp_changedsince_response_template_fixture:
+              'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
+          }
+        end
+      end
+
+      before do
+        stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
+          status: 200, body: [{ type: 'string', element: 'token-value' }].to_json,
+          headers: { 'Content-Type' => 'application/json' }
+        )
+      end
+
+      def post_qp(with_changedsince:)
+        body = JSON.parse(valid_request_body)
+        body['parameter'] << { 'name' => 'changedsince', 'valueInstant' => changedsince } if with_changedsince
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, body.to_json, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
+      end
+
+      def returned_questionnaires
+        JSON.parse(last_response.body)['parameter'].select { |param| param['name'] == 'packagebundle' }.map do |param|
+          param['resource']['entry'].first['resource']
+        end
+      end
+
+      it 'returns the scenario package, with only version 1, to a request without changedsince' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: false)
+
+        expect(last_response.status).to eq(200)
+        expect(returned_questionnaires.map { |questionnaire| questionnaire['version'] }).to eq(['1.0.0'])
+        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
+      end
+
+      it 'reports nothing changed to a changedsince request made before any package was returned' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: true)
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'returns version 1, expired, and version 2 to a changedsince request after a package was returned' do
+        run(expiring_wait_test, client_id:)
+        before_first_retrieval = Time.now
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+
+        expect(last_response.status).to eq(200)
+        expired, replacement = returned_questionnaires
+        expect([expired['url'], expired['version']]).to eq([expiring_url, '1.0.0'])
+        expect([replacement['url'], replacement['version']]).to eq([expiring_url, '2.0.0'])
+        expect(Time.iso8601(expired.dig('effectivePeriod', 'end')))
+          .to be_between(before_first_retrieval.floor - 1, Time.now)
+        expect(replacement['effectivePeriod']).to be_nil
+      end
+
+      it 'expires the Questionnaire contained in version 1 draft response too, and strips the control extension' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: true)
+
+        bundle = JSON.parse(last_response.body)['parameter'].first['resource']
+        contained = bundle['entry'].last['resource']['contained'].first
+        package_questionnaire = bundle['entry'].first['resource']
+        expect(contained.dig('effectivePeriod', 'end')).to eq(package_questionnaire.dig('effectivePeriod', 'end'))
+        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
+      end
+    end
+
     context 'when supporting Library and ValueSet Bundles are configured' do
       let(:main_library_url) { 'https://madie.cms.gov/Library/InfernoDTRSampleCQLLibrary' }
       let(:burrito_library_canonical) { 'https://madie.cms.gov/Library/InfernoDTRSampleBurritoCQLLibrary|0.0.000' }

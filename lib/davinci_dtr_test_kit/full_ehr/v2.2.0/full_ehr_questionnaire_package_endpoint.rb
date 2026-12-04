@@ -1,3 +1,4 @@
+require 'time'
 require 'udap_security_test_kit'
 require_relative '../endpoints/mock_payer'
 require_relative '../../cross_suite/fhirpath_utils'
@@ -101,9 +102,61 @@ module DaVinciDTRTestKit
       # Inferno's Questionnaire packages don't change during a session, so a request that asks for
       # changes since a timestamp gets the IG's "nothing has changed" 200 response. The output
       # Parameters profile requires at least one parameter, so the response carries an informational
-      # outcome rather than no parameters at all.
+      # outcome rather than no parameters at all. The exception is a wait test that sets
+      # qp_changedsince_response_template_fixture, once a package has been returned in the workflow:
+      # then the package has changed, and the response is built from that template.
       def report_unchanged_since?
-        changedsince_parameter.present?
+        changedsince_parameter.present? && !changed_since_template?
+      end
+
+      def changed_since_template?
+        return @changed_since_template if defined?(@changed_since_template)
+
+        @changed_since_template =
+          changedsince_parameter.present? &&
+          test.config.options[:qp_changedsince_response_template_fixture].present? &&
+          first_package_retrieval_time.present?
+      end
+
+      # When Inferno first returned a Questionnaire package in this workflow (dtr_workflow_tag).
+      def first_package_retrieval_time
+        return @first_package_retrieval_time if defined?(@first_package_retrieval_time)
+
+        workflow_tag = test.config.options[:dtr_workflow_tag]
+        @first_package_retrieval_time =
+          if workflow_tag.present?
+            Inferno::Repositories::Requests.new
+              .tagged_requests(result.test_session_id, [QUESTIONNAIRE_PACKAGE_TAG, workflow_tag])
+              .select { |earlier| earlier.status == 200 && returned_package?(earlier) }
+              .map(&:created_at).min
+          end
+      end
+
+      def returned_package?(earlier_request)
+        parameters = FHIR.from_contents(earlier_request.response_body.to_s)
+        parameters.is_a?(FHIR::Parameters) && package_bundles(parameters).present?
+      rescue JSON::ParserError
+        false
+      end
+
+      # A Questionnaire marked expired-since-last-retrieval in the template expired between the first
+      # package retrieval and this request: halfway between the two, so that a client clock a little off
+      # from Inferno's still sees the end in the past.
+      def expire_if_marked(questionnaire)
+        marker = InfernoControlExtensions.find_extension(
+          questionnaire, InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL
+        )
+        return unless marker.present? && first_package_retrieval_time.present?
+
+        questionnaire.effectivePeriod ||= FHIR::Period.new
+        questionnaire.effectivePeriod.end = expiry_time
+      end
+
+      def expiry_time
+        @expiry_time ||= begin
+          first = Time.parse(first_package_retrieval_time.to_s)
+          Time.at(first + ((Time.now - first) / 2)).utc.iso8601
+        end
       end
 
       def changedsince_parameter
@@ -183,6 +236,7 @@ module DaVinciDTRTestKit
       end
 
       def clean_up_questionnaire(questionnaire)
+        expire_if_marked(questionnaire)
         strip_inferno_extensions(questionnaire)
         use_inferno_next_question_url(questionnaire)
         all_questionnaire_items(questionnaire.item).each { |item| strip_inferno_extensions(item) }
@@ -258,7 +312,7 @@ module DaVinciDTRTestKit
       end
 
       def parameters_template_from_fixture
-        fixture = FixtureLoader.instance[test.config.options[:qp_response_template_fixture]]
+        fixture = FixtureLoader.instance[fixture_template_path]
         unless fixture.is_a?(FHIR::Parameters)
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
             'dtr $questionnaire-package response template fixture',
@@ -267,6 +321,16 @@ module DaVinciDTRTestKit
           )
         end
         fixture
+      end
+
+      # The wait test's changedsince template, when it applies to this request (see report_unchanged_since?),
+      # or else the scenario's template.
+      def fixture_template_path
+        if changed_since_template?
+          test.config.options[:qp_changedsince_response_template_fixture]
+        else
+          test.config.options[:qp_response_template_fixture]
+        end
       end
 
       def parameters_template_from_input

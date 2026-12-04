@@ -56,7 +56,11 @@ When a request includes the `changedsince` parameter, Inferno doesn't use a Para
 template. Inferno's Questionnaires don't change during a session, so it responds that
 nothing has changed: a Parameters resource with only an informational 'outcome'. Groups
 that return only one package, such as 2.1 and 2.2, return an error for any later
-request, including one with `changedsince`.
+request, including one with `changedsince`. The exception is group 2.5 Resume an Expired
+Questionnaire: in its second wait, a request with `changedsince`, made after Inferno returned a
+package in that group, gets a response built from a second template. That template returns the
+saved version of the Questionnaire, [marked as expired](#expired-questionnaires), along with the
+new version that replaces it.
 
 ### `Questionnaire/$next-question`
 
@@ -212,6 +216,14 @@ Placeholders are expanded before [tokens](#dynamic-tokens) are replaced and befo
 [Libraries and ValueSets](#cql-libraries-and-valuesets) are added, so references in the
 copied template are included. A placeholder that doesn't match any `$next-question` template
 Questionnaire is an error, reported before the interaction starts when possible.
+
+### Expired Questionnaires
+
+A Questionnaire in a package bundle, or contained in a QuestionnaireResponse in a package
+bundle, with an `expired-since-last-retrieval` extension (`valueBoolean` `true`) gets an
+`effectivePeriod.end` set to a time between Inferno's first package response in the group and
+the current request, so the client sees that it has expired since it was last retrieved. Inferno
+uses this only in the template it returns to a `changedsince` request in group 2.5.
 
 ### Dynamic Tokens
 
