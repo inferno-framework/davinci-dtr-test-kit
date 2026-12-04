@@ -242,4 +242,65 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(result.result_message).to include('not both')
     end
   end
+
+  describe 'config.options[:skip_if_attested_false]' do
+    let(:unknown_earlier_wait_test_class) do
+      Class.new(described_class) do
+        id :skip_if_attested_false_unknown_wait_spec_test
+        config options: { skip_if_attested_false: 'no_such_wait' }
+      end
+    end
+
+    before do
+      tests_repo = Inferno::Repositories::Tests.new
+      unless tests_repo.exists?(unknown_earlier_wait_test_class.id.to_s)
+        tests_repo.insert(unknown_earlier_wait_test_class)
+      end
+    end
+
+    # Two waits in a group, as in the Resume a Questionnaire group; the second skips after a false
+    # attestation to the first. `later_option` is the second wait's skip_if_attested_false value.
+    def waits_in_group(group_id, later_option, extra_child: nil)
+      base = described_class
+      tests_repo = Inferno::Repositories::Tests.new
+      %i[earlier_wait later_wait].each do |child_id|
+        base_id = :"#{group_id}_#{child_id}_base"
+        tests_repo.insert(Class.new(base) { id base_id }) unless tests_repo.exists?(base_id.to_s)
+      end
+      group = Class.new(Inferno::TestGroup) do
+        id group_id
+        test from: :"#{group_id}_earlier_wait_base", id: :earlier_wait
+        test from: :"#{group_id}_earlier_wait_base", id: extra_child if extra_child
+        test from: :"#{group_id}_later_wait_base", id: :later_wait do
+          config options: { skip_if_attested_false: later_option }
+        end
+      end
+      groups_repo = Inferno::Repositories::TestGroups.new
+      groups_repo.insert(group) unless groups_repo.exists?(group.id.to_s)
+      group.tests
+    end
+
+    it 'skips after a false attestation when the option is the earlier wait\'s full id' do
+      earlier, later = waits_in_group(:skip_full_id_spec_group, 'skip_full_id_spec_group-earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'fail')
+
+      expect(run(later, { client_id: }).result).to eq('skip')
+    end
+
+    it 'errors with an implementation message when more than one test has the configured id' do
+      *, later = waits_in_group(:skip_two_match_spec_group, 'earlier_wait', extra_child: :'copy-earlier_wait')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include("expected one test in the same group with id 'earlier_wait', found 2")
+    end
+
+    it 'errors with an implementation message when no earlier wait has the configured id' do
+      result = run(unknown_earlier_wait_test_class, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include("expected one test in the same group with id 'no_such_wait', found 0")
+    end
+  end
 end

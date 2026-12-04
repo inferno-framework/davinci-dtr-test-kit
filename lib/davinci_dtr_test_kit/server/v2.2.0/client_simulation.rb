@@ -35,7 +35,7 @@ module DaVinciDTRTestKit
       # package (nothing has changed), there's no package QuestionnaireResponse to continue from.
       def resumed_without_package?(parameters, qp_response, package_bundles)
         package_bundles.empty? &&
-          qp_response.status.to_s.start_with?('2') &&
+          qp_response.status.to_s.starts_with?('2') &&
           parameters.parameter.any? { |param| param.name == 'changedsince' }
       end
 
@@ -43,18 +43,22 @@ module DaVinciDTRTestKit
       # contained Questionnaire holds the items already received, and the template's answers to
       # those items are sent. Answers to later items are added as the server returns them.
       def resumed_adaptive_questionnaires(questionnaire_response_templates)
-        return [] unless questionnaire_response_templates.present?
-
-        questionnaire_response_templates.filter_map do |template|
+        resumed = (questionnaire_response_templates || []).filter_map do |template|
           questionnaire = extract_contained_questionnaire(template)
           next unless adaptive_questionnaire?(questionnaire)
 
           { questionnaire:, questionnaire_response: saved_form(template, questionnaire), template: }
         end
+        if resumed.empty?
+          add_message('info', 'The $questionnaire-package response to the `changedsince` request had no package, ' \
+                              'and no QuestionnaireResponse template has an adaptive contained Questionnaire to ' \
+                              'resume, so no $next-question requests were sent.')
+        end
+        resumed
       end
 
       def saved_form(template, questionnaire)
-        form = FHIR::QuestionnaireResponse.new(template.to_hash)
+        form = in_progress_form(template)
         form.item = received_items(form.item, item_list(questionnaire))
         form
       end
@@ -62,7 +66,16 @@ module DaVinciDTRTestKit
       def received_items(items, received_link_ids)
         items.select { |item| received_link_ids.include?(item.linkId) }.each do |item|
           item.item = received_items(item.item, received_link_ids)
+          item.answer.each { |answer| answer.item = received_items(answer.item, received_link_ids) }
         end
+      end
+
+      # A copy of the template with status `in-progress`, so that Inferno makes another $next-question
+      # call for the server to say whether the form is complete. A template may list the form as completed.
+      def in_progress_form(template)
+        form = FHIR::QuestionnaireResponse.new(template.to_hash)
+        form.status = 'in-progress'
+        form
       end
 
       #########################################################################
@@ -227,7 +240,7 @@ module DaVinciDTRTestKit
           entry.resource.is_a?(FHIR::QuestionnaireResponse)
         end&.resource
         unless questionnaire_response.present?
-          questionnaire_response = template.dup
+          questionnaire_response = in_progress_form(template)
           questionnaire_response.item = []
         end
 

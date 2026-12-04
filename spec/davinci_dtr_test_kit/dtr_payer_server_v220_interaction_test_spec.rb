@@ -111,9 +111,9 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
     ).to_json
   end
 
-  def qr_template(answer_items: [])
+  def qr_template(answer_items: [], status: 'in-progress')
     FHIR::QuestionnaireResponse.new(
-      status: 'in-progress',
+      status:,
       item: answer_items.map do |id|
         FHIR::QuestionnaireResponse::Item.new(
           linkId: id,
@@ -142,8 +142,8 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
   end
 
   # A saved form: its contained Questionnaire holds the items received before saving (Q1), and the
-  # template also answers the next item (Q2).
-  def saved_form_template(adaptive: true)
+  # template also answers the next item (Q2), including one nested under Q1's answer (Q1a).
+  def saved_form_template(adaptive: true, status: 'in-progress')
     extension = if adaptive
                   [FHIR::Extension.new(
                     url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive',
@@ -152,11 +152,17 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
                 else
                   []
                 end
+    nested = FHIR::QuestionnaireResponse::Item.new(
+      linkId: 'Q1a', answer: [FHIR::QuestionnaireResponse::Item::Answer.new(valueString: 'answer-for-Q1a')]
+    )
     FHIR::QuestionnaireResponse.new(
-      status: 'in-progress',
+      status:,
       item: %w[Q1 Q2].map do |id|
         FHIR::QuestionnaireResponse::Item.new(
-          linkId: id, answer: [FHIR::QuestionnaireResponse::Item::Answer.new(valueString: "answer-for-#{id}")]
+          linkId: id,
+          answer: [FHIR::QuestionnaireResponse::Item::Answer.new(
+            valueString: "answer-for-#{id}", item: id == 'Q1' ? [nested] : []
+          )]
         )
       end,
       contained: [FHIR::Questionnaire.new(url: canonical, status: 'draft', extension:,
@@ -304,6 +310,18 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
       expect(result_messages.map(&:message).join).to_not include('did not result in a completed form')
     end
 
+    it 'starts the form as in-progress when the template is marked completed' do
+      stub_request(:post, qp_url).to_return(status: 200, body: adaptive_qp_response)
+      stub_request(:post, nq_url).to_return(status: 200, body: completed_nq_response)
+      result = run(test_class, url:,
+                               questionnaire_package_request_parameters: single_parameters_input,
+                               questionnaire_response_templates: qr_template(status: 'completed'))
+      expect(result.result).to eq('pass'), result.result_message
+      expect(WebMock).to(have_requested(:post, nq_url).with do |request|
+        FHIR.from_contents(request.body).status == 'in-progress'
+      end.once)
+    end
+
     it 'makes multiple NQ requests iterating through new questions until the form completes' do
       stub_request(:post, qp_url).to_return(status: 200, body: adaptive_qp_response)
       stub_request(:post, nq_url).to_return(
@@ -350,6 +368,29 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
       expect(result_messages.map(&:message).join).to_not include('did not result in a completed form')
     end
 
+    it 'drops items not yet received that are nested under an answer' do
+      stub_request(:post, qp_url).to_return(status: 200, body: unchanged_qp_response)
+      stub_request(:post, nq_url).to_return(status: 200, body: completed_nq_response)
+      run(test_class, url:,
+                      questionnaire_package_request_parameters: changedsince_parameters_input,
+                      questionnaire_response_templates: saved_form_template)
+      expect(WebMock).to(have_requested(:post, nq_url).with do |request|
+        request.body.include?('answer-for-Q1') && !request.body.include?('answer-for-Q1a')
+      end.once)
+    end
+
+    it 'sends the resumed saved form as in-progress when the template is marked completed' do
+      stub_request(:post, qp_url).to_return(status: 200, body: unchanged_qp_response)
+      stub_request(:post, nq_url).to_return(status: 200, body: completed_nq_response)
+      result = run(test_class, url:,
+                               questionnaire_package_request_parameters: changedsince_parameters_input,
+                               questionnaire_response_templates: saved_form_template(status: 'completed'))
+      expect(result.result).to eq('pass'), result.result_message
+      expect(WebMock).to(have_requested(:post, nq_url).with do |request|
+        FHIR.from_contents(request.body).status == 'in-progress'
+      end.once)
+    end
+
     it 'does not resume when the request without changedsince gets no package' do
       stub_request(:post, qp_url).to_return(status: 200, body: unchanged_qp_response)
       result = run(test_class, url:,
@@ -366,6 +407,16 @@ RSpec.describe DaVinciDTRTestKit::DTRPayerServerV220::InteractionTest, :request 
                                questionnaire_response_templates: saved_form_template(adaptive: false))
       expect(result.result).to eq('pass'), result.result_message
       expect(WebMock).to_not have_requested(:post, nq_url)
+      expect(result_messages.map(&:message).join).to include('no $next-question requests were sent')
+    end
+
+    it 'says why nothing is resumed when a changedsince request gets no package and no template is given' do
+      stub_request(:post, qp_url).to_return(status: 200, body: unchanged_qp_response)
+      result = run(test_class, url:,
+                               questionnaire_package_request_parameters: changedsince_parameters_input)
+      expect(result.result).to eq('pass'), result.result_message
+      expect(WebMock).to_not have_requested(:post, nq_url)
+      expect(result_messages.map(&:message).join).to include('no $next-question requests were sent')
     end
 
     it 'does not resume when the changedsince request fails' do

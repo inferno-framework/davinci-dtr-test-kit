@@ -51,7 +51,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResume do # rubocop:disa
                                              "- Answer question 1 and continue the form to get the second question.\n" \
                                              '- Without answering question 2, save the draft response and close ' \
                                              'the DTR session.')
-    expect(result.result_message).to include('I attest that question 1 was answered and the in-progress response ' \
+    expect(result.result_message).to include('I attest that question 1 was answered, the in-progress response ' \
                                              'was saved without an answer to question 2, and the DTR session was ' \
                                              'closed.')
     expect(result.result_message).to_not include('completed and saved to the EHR')
@@ -62,7 +62,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResume do # rubocop:disa
 
     expect(result.result).to eq('wait')
     expect(result.result_message)
-      .to include('- Relaunch DTR from the in-progress Questionnaire saved during the previous')
+      .to include("in-progress QuestionnaireResponse saved during the previous test:\n" \
+                  "- Relaunch DTR from the saved QuestionnaireResponse.\n")
     expect(result.result_message).to include("- Answer question 2 and continue the form to get question 3.\n" \
                                              "- Answer question 3 and continue the form to complete it.\n" \
                                              '- Save the completed form.')

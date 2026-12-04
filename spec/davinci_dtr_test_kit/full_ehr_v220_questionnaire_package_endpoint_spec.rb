@@ -1421,6 +1421,22 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(questionnaire_response['questionnaire']).to eq('#inferno-resume-adaptive-questionnaire')
       end
 
+      it 'derives the contained Questionnaire from the packaged Resume Questionnaire\'s canonical' do
+        stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
+          status: 200, body: [{ type: 'string', element: 'token-value' }].to_json,
+          headers: { 'Content-Type' => 'application/json' }
+        )
+        run(resume_fixture_test, client_id:)
+        post_with_token
+
+        questionnaire = package_resources.first
+        contained = package_resources.find { |resource| resource['resourceType'] == 'QuestionnaireResponse' }
+          .dig('contained', 0)
+        canonical = [questionnaire['url'], questionnaire['version']].compact.join('|')
+
+        expect(contained['derivedFrom']).to eq([canonical])
+      end
+
       it 'also applies the dtr_sub_workflow_tag option as an additional request tag' do
         stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
           status: 200, body: [{ type: 'string', element: 'token-value' }].to_json,

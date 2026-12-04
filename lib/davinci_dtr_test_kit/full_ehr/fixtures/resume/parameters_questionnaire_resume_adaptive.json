@@ -32,6 +32,9 @@
                       "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-use-next-question-questionnaire-template",
                       "valueCanonical": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-adaptive-questionnaire"
                     }
+                  ],
+                  "derivedFrom": [
+                    "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-adaptive-questionnaire"
                   ]
                 }
               ],

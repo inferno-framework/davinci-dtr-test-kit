@@ -1,9 +1,11 @@
 require_relative '../../../tags'
 require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
+require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220ResumeAnswerSequenceTest < Inferno::Test
     include QuestionnaireHelper
+    include MultiRequestMessageHelper
 
     # Question linkIds in fixtures/resume/resume_adaptive_next_question_template.json.
     QUESTION_1 = 'question-1'.freeze
@@ -39,7 +41,8 @@ module DaVinciDTRTestKit
       skip_if before_pause.blank? && after_pause.blank?,
               'No $next-question requests were made during this scenario.'
 
-      errors = before_pause_errors(before_pause) + after_pause_errors(after_pause, saved_answer(before_pause))
+      errors = before_pause_errors(before_pause) +
+               after_pause_errors(after_pause, saved_answer(before_pause), before_pause.length)
       errors.each { |error| add_message('error', error) }
       assert_no_error_messages(failure_summary(errors))
     end
@@ -67,11 +70,12 @@ module DaVinciDTRTestKit
       errors
     end
 
-    def after_pause_errors(requests, saved_answer)
+    # Requests are numbered as in the Requests tab: the requests before the pause come first.
+    def after_pause_errors(requests, saved_answer, first_index)
       return ['No $next-question requests were made after resuming the QuestionnaireResponse.'] if requests.blank?
 
       errors = requests.each_with_index.filter_map do |request, index|
-        resumed_answer_error(answer(request, QUESTION_1), saved_answer, index)
+        resumed_answer_error(answer(request, QUESTION_1), saved_answer, first_index + index)
       end
       unless requests.any? { |request| answer(request, QUESTION_2).present? }
         errors << 'After resuming, no $next-question request included an answer to question 2.'
@@ -85,9 +89,10 @@ module DaVinciDTRTestKit
 
     def resumed_answer_error(resumed_answer, saved_answer, index)
       if resumed_answer.blank?
-        "After resuming, $next-question request #{index + 1} did not include the answer to question 1."
+        "#{request_prefix(index)}After resuming, the $next-question request did not include the answer to " \
+          'question 1.'
       elsif saved_answer.present? && resumed_answer != saved_answer
-        "After resuming, $next-question request #{index + 1} answered question 1 with " \
+        "#{request_prefix(index)}After resuming, the $next-question request answered question 1 with " \
           "`#{resumed_answer}`, not the `#{saved_answer}` saved before."
       end
     end

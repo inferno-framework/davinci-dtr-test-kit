@@ -161,8 +161,8 @@ module DaVinciDTRTestKit
         unless packaged_questionnaire.present?
           return operation_outcome('error', 'invalid',
                                    'Invalid QuestionnaireResponse for $next-question request: ' \
-                                   "questionnaire #{target_questionnaire_canonical} not returned " \
-                                   'by $questionnaire-package during this wait test.')
+                                   "questionnaire #{target_questionnaire_canonical} was not returned " \
+                                   'by an earlier $questionnaire-package request in this scenario.')
         end
         unless adaptive_questionnaire?(packaged_questionnaire)
           return operation_outcome('error', 'invalid',

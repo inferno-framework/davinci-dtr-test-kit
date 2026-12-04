@@ -106,7 +106,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ResumeAnswerSequenceTest do # ru
 
     expect(result.result).to eq('fail')
     expect(result.result_message)
-      .to include('After resuming, $next-question request 1 did not include the answer to question 1.')
+      .to include('(Request 2) After resuming, the $next-question request did not include the answer to ' \
+                  'question 1.')
   end
 
   it 'fails when the answer to question 1 changed after resuming' do
@@ -119,6 +120,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ResumeAnswerSequenceTest do # ru
     expect(result.result).to eq('fail')
     expect(result.result_message)
       .to include('answered question 1 with `other`, not the `first` saved before.')
+  end
+
+  it 'fails when no request after resuming answered question 2' do
+    create_nq_request(before_pause, { 'question-1' => 'first' })
+    create_nq_request(after_pause, { 'question-1' => 'first', 'question-3' => 'third' }, completed: true)
+
+    result = run(described_class)
+
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to eq('After resuming, no $next-question request included an answer to question 2.')
   end
 
   it 'fails when the resumed QuestionnaireResponse was never completed' do

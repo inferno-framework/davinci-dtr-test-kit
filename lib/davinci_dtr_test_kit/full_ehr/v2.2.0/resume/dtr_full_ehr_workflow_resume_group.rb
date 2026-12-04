@@ -52,7 +52,7 @@ module DaVinciDTRTestKit
               - Answer question 1 and continue the form to get the second question.
               - Without answering question 2, save the draft response and close the DTR session.
             INSTRUCTIONS
-            statement: 'question 1 was answered and the in-progress response was saved without an ' \
+            statement: 'question 1 was answered, the in-progress response was saved without an ' \
                        'answer to question 2, and the DTR session was closed.'
           }
         }
@@ -74,9 +74,8 @@ module DaVinciDTRTestKit
           interaction_attestation: {
             instructions: <<~INSTRUCTIONS,
               Inferno will wait while the tester uses the DTR client to resume and complete the
-              in-progress Questionnaire saved during the previous test:
-              - Relaunch DTR from the in-progress Questionnaire saved during the previous
-                test.
+              in-progress QuestionnaireResponse saved during the previous test:
+              - Relaunch DTR from the saved QuestionnaireResponse.
               - Answer question 2 and continue the form to get question 3.
               - Answer question 3 and continue the form to complete it.
               - Save the completed form.
