@@ -1,6 +1,7 @@
 require 'time'
 require_relative '../../../tags'
-require_relative '../resume/next_question_request_answers'
+require_relative '../../../cross_suite/canonical_matching'
+require_relative '../../../cross_suite/v2.2.0/next_question_request_answers'
 
 module DaVinciDTRTestKit
   # Finds what happened after the pause in the Resume an Expired Questionnaire scenario: the
@@ -9,6 +10,7 @@ module DaVinciDTRTestKit
   # client made after them.
   module ExpiredQuestionnaireHelper
     include NextQuestionRequestAnswers
+    include CanonicalMatching
 
     # Tags for requests of this scenario, optionally narrowed to one wait.
     def scenario_tags(operation_tag, sub_workflow_tag = nil)
@@ -59,8 +61,17 @@ module DaVinciDTRTestKit
       expiring_packages.map { |package| request_time(package[:request]) }.min
     end
 
+    def expired_questionnaires
+      expiring_packages.flat_map { |package| package[:expired] }
+    end
+
     def expired_canonicals
-      expiring_packages.flat_map { |package| package[:expired] }.map { |q| questionnaire_canonical_url(q) }.uniq
+      expired_questionnaires.map { |questionnaire| questionnaire_canonical_url(questionnaire) }.uniq
+    end
+
+    # The canonical names an expired Questionnaire: its url, and its version if the canonical has one.
+    def expired_canonical?(canonical)
+      canonical.present? && expired_questionnaires.any? { |questionnaire| canonical_matches?(questionnaire, canonical) }
     end
 
     def replacement_canonicals

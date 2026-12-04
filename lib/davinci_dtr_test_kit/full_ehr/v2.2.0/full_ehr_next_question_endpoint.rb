@@ -245,7 +245,12 @@ module DaVinciDTRTestKit
 
       def questionnaire_template_from_fixture
         fixture = FixtureLoader.instance[test.config.options[:nq_questionnaire_template_fixture]]
-        return matching_fixture_questionnaire_template(fixture) if fixture.is_a?(Array)
+        if fixture.is_a?(Array)
+          return matching_questionnaire_template(
+            questionnaires_from_template_fixture(fixture),
+            "No $next-question template Questionnaire matches #{questionnaire_canonical_url(request_questionnaire)}."
+          )
+        end
 
         unless fixture.is_a?(FHIR::Questionnaire)
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
@@ -255,18 +260,6 @@ module DaVinciDTRTestKit
           )
         end
         fixture
-      end
-
-      # A fixture with several template Questionnaires, such as versions of the same Questionnaire, is used
-      # through the one that matches the requested Questionnaire's url and version.
-      def matching_fixture_questionnaire_template(fixture)
-        matching = questionnaires_from_template_fixture(fixture).find do |questionnaire|
-          questionnaire_template_matches_request?(questionnaire)
-        end
-        return matching if matching.present?
-
-        requested = questionnaire_canonical_url(request_questionnaire)
-        operation_outcome('error', 'invalid', "No $next-question template Questionnaire matches #{requested}.")
       end
 
       def questionnaire_template_from_input
@@ -287,7 +280,11 @@ module DaVinciDTRTestKit
       def parse_questionnaire_response_input_template(value, title)
         parsed_json = JSON.parse(value)
         if parsed_json.is_a?(Array)
-          matching_questionnaire_template(questionnaires_from_template_value(value), title)
+          matching_questionnaire_template(
+            questionnaires_from_template_value(value),
+            'Invalid input response template for $next-question: ' \
+            "No Questionnaire in input '#{title}' matches #{questionnaire_canonical_url(request_questionnaire)}."
+          )
         else
           parse_single_questionnaire_template(value, title)
         end
@@ -307,14 +304,22 @@ module DaVinciDTRTestKit
         operation_outcome('error', 'invalid', e.message)
       end
 
-      def matching_questionnaire_template(questionnaires, title)
-        matching = questionnaires.find { |questionnaire| questionnaire_template_matches_request?(questionnaire) }
-        return matching if matching.present?
+      # From a list of template Questionnaires (a JSON array input or fixture), the one that matches the
+      # requested Questionnaire's url and version. A request without a version can't choose between several
+      # versions of the same url, so that is reported rather than one being picked.
+      def matching_questionnaire_template(questionnaires, no_match_message)
+        matching = questionnaires.select { |questionnaire| questionnaire_template_matches_request?(questionnaire) }
+        return ambiguous_version_outcome(matching) if matching.map(&:version).uniq.many?
+        return matching.first if matching.present?
 
+        operation_outcome('error', 'invalid', no_match_message)
+      end
+
+      def ambiguous_version_outcome(matching)
         operation_outcome('error', 'invalid',
-                          'Invalid input response template for $next-question: ' \
-                          "No Questionnaire in input '#{title}' matches " \
-                          "#{questionnaire_canonical_url(request_questionnaire)}.")
+                          "The contained Questionnaire #{request_questionnaire.url} has no version, and Inferno " \
+                          "has more than one version of it (#{matching.map(&:version).join(', ')}). The contained " \
+                          'Questionnaire must have the version of the Questionnaire Inferno returned.')
       end
 
       # test.config.options input references are stored as input names; testers only see the

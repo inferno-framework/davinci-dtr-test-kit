@@ -32,12 +32,14 @@ module DaVinciDTRTestKit
               'canonical, so it is not expected to report an error.'
 
       log_requests = load_tagged_requests(*scenario_tags(CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG, RESUME_AFTER_PAUSE_TAG))
-      reported = log_requests.any? { |request| reports_expired_questionnaire?(request) }
+      reported = log_requests.any? do |request|
+        request_time(request) > first_expiry_time && reports_expired_questionnaire?(request)
+      end
 
       assert reported,
              "The client did not report the expired Questionnaire (#{expired_canonicals.join(', ')}) to the " \
-             'payer: no `$log-questionnaire-errors` request after the pause had a `questionnaire` parameter ' \
-             'identifying it.'
+             'payer: no `$log-questionnaire-errors` request made after Inferno returned it as expired had a ' \
+             '`questionnaire` parameter identifying it.'
     end
 
     # The request that returned the expired Questionnaires named each of them by its versioned canonical.
@@ -49,13 +51,7 @@ module DaVinciDTRTestKit
     # The canonical may leave out the version (oper-3 only recommends it), but must name the expired url,
     # and the expired version if it has one.
     def reports_expired_questionnaire?(request)
-      parameter_canonicals(request.request_body, 'questionnaire').any? do |canonical|
-        url, version = canonical.split('|', 2)
-        expired_canonicals.any? do |expired|
-          expired_url, expired_version = expired.split('|', 2)
-          url == expired_url && (version.blank? || version == expired_version)
-        end
-      end
+      parameter_canonicals(request.request_body, 'questionnaire').any? { |canonical| expired_canonical?(canonical) }
     end
 
     def parameter_canonicals(body, name)

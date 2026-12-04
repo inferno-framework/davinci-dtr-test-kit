@@ -1,4 +1,4 @@
-require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
+require_relative 'questionnaire_helper'
 
 module DaVinciDTRTestKit
   # Reads what a client sent and got back in $next-question requests: the answers in the

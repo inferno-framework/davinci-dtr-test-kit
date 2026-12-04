@@ -1,7 +1,7 @@
 require_relative '../../../tags'
 require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
-require_relative 'next_question_request_answers'
+require_relative '../../../cross_suite/v2.2.0/next_question_request_answers'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220ResumeAnswerSequenceTest < Inferno::Test

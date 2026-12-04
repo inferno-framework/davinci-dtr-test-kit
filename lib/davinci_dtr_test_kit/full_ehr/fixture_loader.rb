@@ -9,6 +9,12 @@ module DaVinciDTRTestKit
       @cache = {}
     end
 
+    # What a loaded fixture is, for error messages: its resource type, or an array for a fixture that holds a
+    # JSON array.
+    def self.description(fixture)
+      fixture.is_a?(Array) ? 'a JSON array' : fixture.resourceType
+    end
+
     def [](path)
       return unless path.present?
 

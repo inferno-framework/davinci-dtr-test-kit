@@ -28,7 +28,8 @@ module DaVinciDTRTestKit
   #   `changedsince`, made during that wait after Inferno returned a package in the workflow, gets a
   #   response built from this template instead of the "nothing has changed" response. Questionnaires
   #   in it marked with the expired-since-last-retrieval extension get an effectivePeriod.end between
-  #   the first package retrieval and the request.
+  #   the first package retrieval and the request. Only used with qp_response_template_fixture: with
+  #   qp_response_template_input, changedsince requests always get the "nothing has changed" response.
   # - interaction_message / interaction_attestation: (Optional, set at most one) customize the start
   #   of the interaction wait message (everything before the endpoint details). interaction_message
   #   is markdown with `%<continuation_url>s` where the link to continue belongs. interaction_attestation

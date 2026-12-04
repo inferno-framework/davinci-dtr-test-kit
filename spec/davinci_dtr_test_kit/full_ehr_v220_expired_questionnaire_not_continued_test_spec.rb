@@ -47,6 +47,21 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     expect(run(described_class).result).to eq('fail')
   end
 
+  it 'fails when the client continued the expired Questionnaire without a version' do
+    create_expiring_response
+    create_nq_request(after_pause, nil, { 'question-1' => 'first' })
+
+    expect(run(described_class).result).to eq('fail')
+  end
+
+  it 'skips when the effectivePeriod end Inferno returned cannot be read as a time' do
+    unreadable = expiring_questionnaire('1').merge(effectivePeriod: { end: 'not a time' })
+    create_qp_request(after_pause, [unreadable, expiring_questionnaire('2')])
+    create_nq_request(after_pause, '1', { 'question-1' => 'first' })
+
+    expect(run(described_class).result).to eq('skip')
+  end
+
   it 'does not count a request for version 1 made before Inferno returned it as expired' do
     create_expiring_response
     create_nq_request(after_pause, '1', { 'question-1' => 'first' }, created_at: resumed_at - 30)

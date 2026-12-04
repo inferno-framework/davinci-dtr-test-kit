@@ -60,7 +60,8 @@ request, including one with `changedsince`. The exception is group 2.5 Resume an
 Questionnaire: in its second wait, a request with `changedsince`, made after Inferno returned a
 package in that group, gets a response built from a second template. That template returns the
 saved version of the Questionnaire, [marked as expired](#expired-questionnaires), along with the
-new version that replaces it.
+new version that replaces it. Only Inferno's own templates do this: a group that takes the
+response template from a tester input always responds that nothing has changed.
 
 ### `Questionnaire/$next-question`
 

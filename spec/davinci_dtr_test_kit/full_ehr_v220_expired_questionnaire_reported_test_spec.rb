@@ -42,6 +42,13 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireReportedTest
     expect(run(described_class).result).to eq('fail')
   end
 
+  it 'does not count a report made after the pause but before Inferno returned the Questionnaire as expired' do
+    create_expiring_response
+    create_log_request(after_pause, canonical('1'), created_at: resumed_at - 30)
+
+    expect(run(described_class).result).to eq('fail')
+  end
+
   it 'does not count a report made before the pause' do
     create_expiring_response
     create_log_request(before_pause, canonical('1'), created_at: retrieved_at + 30)
