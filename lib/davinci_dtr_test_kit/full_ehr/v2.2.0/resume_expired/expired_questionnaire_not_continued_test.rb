@@ -27,16 +27,25 @@ module DaVinciDTRTestKit
       skip_if expiring_packages.blank?, no_expired_questionnaire_message
 
       requests = load_tagged_requests(*scenario_tags(CLIENT_NEXT_TAG, RESUME_AFTER_PAUSE_TAG))
-      requests.each_with_index do |request, index|
+      requests.each do |request|
         canonical = request_questionnaire_canonical(request)
         next unless expired_canonical?(canonical) && request_time(request) > first_expiry_time
 
-        add_request_message('error', continued_message(canonical), index)
+        add_request_message('error', continued_message(canonical), requests_tab_index(request, requests))
       end
 
       assert_no_error_messages(
         "#{requests_with_errors_prefix}The client continued the expired Questionnaire. See Messages for details."
       )
+    end
+
+    private
+
+    # The Requests tab lists every request this test loaded, the $questionnaire-package requests too, in
+    # the order they were made, so a request's number in a message is its place in that list.
+    def requests_tab_index(request, next_question_requests)
+      listed = (after_pause_package_requests + next_question_requests).sort_by(&:index)
+      listed.index { |candidate| candidate.id == request.id }
     end
 
     def continued_message(canonical)

@@ -1102,16 +1102,33 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(returned_questionnaires.first['effectivePeriod']).to be_nil
       end
 
-      it 'expires version 1 again in a later changedsince request, between the first retrieval and that request' do
+      it 'expires version 1 again in a later changedsince request, after the previous changedsince response' do
         run(expiring_wait_test, client_id:)
-        before_first_retrieval = Time.now
         post_qp(with_changedsince: false)
         post_qp(with_changedsince: true)
+        first_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
+        before_previous_response = Time.now
+        # The end time is in whole seconds, so the gap must be long enough for the halfway point to
+        # land in a later second.
+        sleep 2.1
         post_qp(with_changedsince: true)
 
-        expired = returned_questionnaires.first
-        expect(Time.iso8601(expired.dig('effectivePeriod', 'end')))
-          .to be_between(before_first_retrieval.floor - 1, Time.now)
+        later_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
+        expect(later_end).to be > first_end
+        expect(later_end).to be_between(before_previous_response.floor - 1, Time.now)
+      end
+
+      it 'sets the end after the latest package response, when the client retrieved the package more than once' do
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: false)
+        sleep 1.1
+        before_latest_retrieval = Time.now
+        post_qp(with_changedsince: false)
+        sleep 1.1
+        post_qp(with_changedsince: true)
+
+        expect(Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end')))
+          .to be >= before_latest_retrieval.floor
       end
 
       it 'reports nothing changed when the only earlier request was itself answered that nothing changed' do
@@ -1119,6 +1136,18 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         post_qp(with_changedsince: true)
         post_qp(with_changedsince: true)
 
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'reports nothing changed when the only earlier package request in the workflow has an empty body' do
+        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
+                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
+                              request_body: nil, response_body: nil,
+                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume_expired'])
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: true)
+
+        expect(last_response.status).to eq(200)
         expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
       end
 
@@ -1269,6 +1298,24 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
       def response_supporting_canonicals
         response_bundle_resources.reject { |resource| resource['resourceType'] == 'Questionnaire' }
           .map { |resource| "#{resource['resourceType']}|#{resource['url']}" }
+      end
+
+      it 'returns 500 naming the array when the Library Bundle fixture is a JSON array' do
+        array_library_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_array_library_fixture_test
+          input :qp_response_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            library_bundle_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
+            dtr_workflow_tag: nil
+          }
+        end
+        run(array_library_test, client_id:, qp_response_template: package_template([referencing_questionnaire]))
+        post_with_token
+
+        expect(last_response.status).to eq(500)
+        expect(JSON.parse(last_response.body).dig('issue', 0, 'details', 'text'))
+          .to include("Expected Bundle, got 'a JSON array'.")
       end
 
       it 'adds referenced Libraries and ValueSets and the Libraries they depend on' do

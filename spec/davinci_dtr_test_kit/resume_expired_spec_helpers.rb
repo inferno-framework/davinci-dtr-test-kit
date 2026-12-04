@@ -21,13 +21,18 @@ module ResumeExpiredSpecHelpers
     questionnaire
   end
 
+  # One result for all of a scenario's requests, as the waits of a real run would have.
+  def scenario_result
+    @scenario_result ||= repo_create(:result, test_session_id: test_session.id)
+  end
+
   def create_tagged_request(operation, tags, request_body:, response_body:, created_at:, status: 200)
     repo_create(
       :request,
       direction: 'incoming',
       url: "/custom/dtr_full_ehr_v220/fhir/Questionnaire/#{operation}",
       test_session_id: test_session.id,
-      result: (@scenario_result ||= repo_create(:result, test_session_id: test_session.id)),
+      result: scenario_result,
       request_body: request_body&.to_json,
       response_body: response_body&.to_json,
       status:,

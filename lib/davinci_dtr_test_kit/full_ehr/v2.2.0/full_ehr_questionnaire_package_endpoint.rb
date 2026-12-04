@@ -116,38 +116,41 @@ module DaVinciDTRTestKit
           changedsince_parameter.present? &&
           template_from_fixture? &&
           test.config.options[:qp_changedsince_response_template_fixture].present? &&
-          first_package_retrieval_time.present?
+          last_package_retrieval_time.present?
       end
 
-      # When Inferno first returned a Questionnaire package in this workflow (dtr_workflow_tag).
-      def first_package_retrieval_time
-        return @first_package_retrieval_time if defined?(@first_package_retrieval_time)
+      # When Inferno last returned a Questionnaire package in this workflow (dtr_workflow_tag), before
+      # this request.
+      def last_package_retrieval_time
+        return @last_package_retrieval_time if defined?(@last_package_retrieval_time)
 
         workflow_tag = test.config.options[:dtr_workflow_tag]
-        @first_package_retrieval_time =
+        @last_package_retrieval_time =
           if workflow_tag.present?
             Inferno::Repositories::Requests.new
               .tagged_requests(result.test_session_id, [QUESTIONNAIRE_PACKAGE_TAG, workflow_tag])
               .select { |earlier| earlier.status == 200 && returned_package?(earlier) }
-              .map(&:created_at).min
+              .map(&:created_at).max
           end
       end
 
       def returned_package?(earlier_request)
-        parameters = FHIR.from_contents(earlier_request.response_body.to_s)
+        return false if earlier_request.response_body.blank?
+
+        parameters = FHIR.from_contents(earlier_request.response_body)
         parameters.is_a?(FHIR::Parameters) && package_bundles(parameters).present?
       rescue JSON::ParserError
         false
       end
 
       # A Questionnaire marked expired-since-last-retrieval (valueBoolean true) in the template expired
-      # between the first package retrieval and this request: Inferno uses the time halfway between the
-      # two, so the end is after the client last retrieved the Questionnaire and before it resumed.
+      # between the last package retrieval and this request: Inferno uses the time halfway between the
+      # two, so the end is after the client last retrieved the Questionnaire and before this request.
       def expire_if_marked(questionnaire)
         marker = InfernoControlExtensions.find_extension(
           questionnaire, InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL
         )
-        return unless marker&.valueBoolean == true && first_package_retrieval_time.present?
+        return unless marker&.valueBoolean == true && last_package_retrieval_time.present?
 
         questionnaire.effectivePeriod ||= FHIR::Period.new
         questionnaire.effectivePeriod.end = expiry_time
@@ -155,8 +158,9 @@ module DaVinciDTRTestKit
 
       def expiry_time
         @expiry_time ||= begin
-          first = Time.parse(first_package_retrieval_time.to_s)
-          Time.at(first + ((Time.now - first) / 2)).utc.iso8601
+          last = last_package_retrieval_time
+          last = Time.parse(last.to_s) unless last.is_a?(Time)
+          Time.at(last + ((Time.now - last) / 2)).utc.iso8601
         end
       end
 

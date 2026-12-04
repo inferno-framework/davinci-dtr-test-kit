@@ -33,6 +33,22 @@ module DaVinciDTRTestKit
       questionnaire_canonical_url(questionnaire) if questionnaire.present?
     end
 
+    # Problems with a QuestionnaireResponse that should have been saved after the first question was
+    # answered and the second returned, but before the second was answered. `second_question_hint` ends
+    # the message about an answered second question, saying when to answer it instead.
+    def saved_part_way_errors(requests, first_question:, second_question:, second_question_hint:)
+      errors = []
+      unless requests.any? { |request| answer(request, first_question).present? }
+        errors << 'Before the QuestionnaireResponse was saved, no $next-question request included an answer ' \
+                  'to question 1, so Inferno never returned question 2.'
+      end
+      if requests.any? { |request| answer(request, second_question).present? }
+        errors << 'Question 2 was answered before the QuestionnaireResponse was saved. Save it and close DTR ' \
+                  "after question 2 is returned, #{second_question_hint}."
+      end
+      errors
+    end
+
     def completed?(request)
       return false if request.response_body.blank?
 
