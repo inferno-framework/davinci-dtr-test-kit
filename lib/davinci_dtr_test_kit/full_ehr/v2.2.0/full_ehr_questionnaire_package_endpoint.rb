@@ -141,8 +141,8 @@ module DaVinciDTRTestKit
       end
 
       # A Questionnaire marked expired-since-last-retrieval (valueBoolean true) in the template expired
-      # between the first package retrieval and this request: halfway between the two, so that a client
-      # clock a little off from Inferno's still sees the end in the past.
+      # between the first package retrieval and this request: Inferno uses the time halfway between the
+      # two, so the end is after the client last retrieved the Questionnaire and before it resumed.
       def expire_if_marked(questionnaire)
         marker = InfernoControlExtensions.find_extension(
           questionnaire, InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL

@@ -47,11 +47,18 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     expect(run(described_class).result).to eq('fail')
   end
 
-  it 'fails when the client continued the expired Questionnaire without a version' do
+  it 'fails when the client continued the expired Questionnaire without a version, and says so' do
     create_expiring_response
     create_nq_request(after_pause, nil, { 'question-1' => 'first' })
 
-    expect(run(described_class).result).to eq('fail')
+    result = run(described_class)
+
+    expect(result.result).to eq('fail')
+    message = Inferno::Repositories::Results.new.current_results_for_test_session(test_session.id)
+      .find { |candidate| candidate.id == result.id }.messages.map(&:message).first
+    expect(message).to eq("(Request 1) After Inferno returned #{canonical('1')} as expired, the client sent a " \
+                          "$next-question request for #{expiring_url} without a version, so Inferno counts it " \
+                          'as continuing the expired version.')
   end
 
   it 'skips when the effectivePeriod end Inferno returned cannot be read as a time' do
