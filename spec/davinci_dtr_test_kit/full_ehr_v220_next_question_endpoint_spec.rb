@@ -725,6 +725,33 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
             .to eq("No $next-question template Questionnaire matches #{expiring_url}|3.0.0.")
         end
 
+        it 'returns 400 with OperationOutcome when the request has no version and an input array has several' do
+          versions_input = [JSON.parse(adaptive_questionnaire('1.0.0').to_json),
+                            JSON.parse(adaptive_questionnaire('2.0.0').to_json)].to_json
+          run(nq_input_test, client_id:, qp_response_template: package_json(nil),
+                             nq_questionnaire_template: versions_input)
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to start_with("The contained Questionnaire #{expiring_url} has no version, and Inferno has more than one")
+        end
+
+        it 'uses the template without a version for a request without one, when the array also has a versioned one' do
+          unversioned = JSON.parse(adaptive_questionnaire(nil).to_json)
+            .merge('item' => [{ 'linkId' => 'unversioned', 'text' => 'Unversioned', 'type' => 'string' }])
+          versioned = JSON.parse(adaptive_questionnaire('1.0.0').to_json)
+            .merge('item' => [{ 'linkId' => 'versioned', 'text' => 'Versioned', 'type' => 'string' }])
+          run(nq_input_test, client_id:, qp_response_template: package_json(nil),
+                             nq_questionnaire_template: [versioned, unversioned].to_json)
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['unversioned'])
+        end
+
         it 'returns 400 with OperationOutcome when the request has no version and the fixture has several' do
           run(versions_fixture_test, client_id:, qp_response_template: package_json(nil))
           post_qp_with_token

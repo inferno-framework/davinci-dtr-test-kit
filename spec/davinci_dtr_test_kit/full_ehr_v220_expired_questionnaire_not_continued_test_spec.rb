@@ -36,8 +36,35 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     result = run(described_class)
 
     expect(result.result).to eq('fail')
-    expect(result.result_message).to eq('Request 1: The client continued the expired Questionnaire. ' \
+    expect(result.result_message).to eq('Request 2: The client continued the expired Questionnaire. ' \
                                         'See Messages for details.')
+  end
+
+  it 'numbers the request as it appears in the Requests tab, after the expiring response' do
+    create_expiring_response
+    create_nq_request(after_pause, '2', { 'version-2-question-1' => 'new' })
+    create_nq_request(after_pause, '1', { 'question-1' => 'first' }, created_at: resumed_at + 90)
+
+    result = run(described_class)
+
+    number = result.result_message[/\ARequests? (\d+)/, 1].to_i
+    listed = Inferno::Repositories::Results::Model[result.id].requests.sort_by(&:index)
+    continued = JSON.parse(listed[number - 1].request_body)['parameter'].first['resource']['contained'].first
+    expect(listed[number - 1].url).to end_with('$next-question')
+    expect(continued['version']).to eq('1')
+  end
+
+  it 'ignores a $next-question request whose QuestionnaireResponse has no contained Questionnaire' do
+    create_expiring_response
+    create_tagged_request(
+      '$next-question', [DaVinciDTRTestKit::CLIENT_NEXT_TAG, after_pause],
+      request_body: { resourceType: 'Parameters',
+                      parameter: [{ name: 'questionnaire-response',
+                                    resource: { resourceType: 'QuestionnaireResponse', status: 'in-progress' } }] },
+      response_body: nil, created_at: resumed_at + 60
+    )
+
+    expect(run(described_class).result).to eq('pass')
   end
 
   it 'fails when the client continued version 1 within the same second as the expiring response' do
@@ -56,7 +83,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     expect(result.result).to eq('fail')
     message = Inferno::Repositories::Results.new.current_results_for_test_session(test_session.id)
       .find { |candidate| candidate.id == result.id }.messages.map(&:message).first
-    expect(message).to eq("(Request 1) After Inferno returned #{canonical('1')} as expired, the client sent a " \
+    expect(message).to eq("(Request 2) After Inferno returned #{canonical('1')} as expired, the client sent a " \
                           "$next-question request for #{expiring_url} without a version, so Inferno counts it " \
                           'as continuing the expired version.')
   end

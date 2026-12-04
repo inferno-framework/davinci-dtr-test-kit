@@ -41,6 +41,8 @@ module DaVinciDTRTestKit
              '`questionnaire` parameter identifying it.'
     end
 
+    private
+
     # The request that returned the expired Questionnaires named each of them by its versioned canonical.
     def explicitly_requested?(package)
       requested = parameter_canonicals(package[:request].request_body, 'questionnaire')
@@ -54,7 +56,9 @@ module DaVinciDTRTestKit
     end
 
     def parameter_canonicals(body, name)
-      parameters = FHIR.from_contents(body.to_s)
+      return [] if body.blank?
+
+      parameters = FHIR.from_contents(body)
       return [] unless parameters.is_a?(FHIR::Parameters)
 
       parameters.parameter.select { |param| param.name == name }.filter_map(&:valueCanonical)

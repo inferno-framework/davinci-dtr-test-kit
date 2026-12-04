@@ -24,9 +24,14 @@ module DaVinciDTRTestKit
     # expired Questionnaire: { request:, expired: [Questionnaire], replacements: [Questionnaire] }.
     def expiring_packages
       @expiring_packages ||=
-        parsed_operation_bodies(load_tagged_requests(*scenario_tags(QUESTIONNAIRE_PACKAGE_TAG,
-                                                                    RESUME_AFTER_PAUSE_TAG)))
-          .filter_map { |request, response| expiring_package(request, response) }
+        parsed_operation_bodies(after_pause_package_requests).filter_map do |request, response|
+          expiring_package(request, response)
+        end
+    end
+
+    def after_pause_package_requests
+      @after_pause_package_requests ||=
+        load_tagged_requests(*scenario_tags(QUESTIONNAIRE_PACKAGE_TAG, RESUME_AFTER_PAUSE_TAG))
     end
 
     def expiring_package(request, response)

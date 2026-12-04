@@ -305,14 +305,25 @@ module DaVinciDTRTestKit
       end
 
       # From a list of template Questionnaires (a JSON array input or fixture), the one that matches the
-      # requested Questionnaire's url and version. A request without a version can't choose between several
-      # versions of the same url, so that is reported rather than one being picked.
+      # requested Questionnaire's url and version. A request without a version uses a template without a
+      # version if there is one; otherwise it can't choose between several versions of the same url, so
+      # that is reported rather than one being picked.
       def matching_questionnaire_template(questionnaires, no_match_message)
         matching = questionnaires.select { |questionnaire| questionnaire_template_matches_request?(questionnaire) }
-        return ambiguous_version_outcome(matching) if matching.map(&:version).uniq.many?
-        return matching.first if matching.present?
+        return operation_outcome('error', 'invalid', no_match_message) if matching.empty?
+        return matching.first if request_questionnaire.version.present?
 
-        operation_outcome('error', 'invalid', no_match_message)
+        unversioned_or_only_template(matching)
+      end
+
+      # For a request without a version: the template without a version if there is one, the only
+      # template if there is one, and otherwise an OperationOutcome.
+      def unversioned_or_only_template(matching)
+        unversioned = matching.find { |questionnaire| questionnaire.version.blank? }
+        return unversioned if unversioned.present?
+        return ambiguous_version_outcome(matching) if matching.map(&:version).uniq.many?
+
+        matching.first
       end
 
       def ambiguous_version_outcome(matching)

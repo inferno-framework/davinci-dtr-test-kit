@@ -114,6 +114,54 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
     end
   end
 
+  describe 'when the $next-question template fixture is a JSON array of versions' do
+    let(:expiring_url) do
+      'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
+    end
+    let(:versions_fixture_test) do
+      Class.new(described_class) do
+        id :interaction_wait_spec_versions_fixture_test
+        input :qp_template, type: 'textarea', optional: true
+        config options: {
+          qp_response_template_input: 'qp_template',
+          nq_questionnaire_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json'
+        }
+      end
+    end
+
+    before do
+      tests_repo = Inferno::Repositories::Tests.new
+      tests_repo.insert(versions_fixture_test) unless tests_repo.exists?(versions_fixture_test.id.to_s)
+    end
+
+    def placeholder_template(canonical)
+      FHIR::Parameters.new(
+        parameter: [FHIR::Parameters::Parameter.new(
+          name: 'packagebundle',
+          resource: FHIR::Bundle.new(type: 'collection', entry: [FHIR::Bundle::Entry.new(
+            resource: FHIR::Questionnaire.new(status: 'draft', extension: [FHIR::Extension.new(
+              url: DaVinciDTRTestKit::InfernoControlExtensions::USE_NEXT_QUESTION_TEMPLATE_URL,
+              valueCanonical: canonical
+            )])
+          )])
+        )]
+      ).to_json
+    end
+
+    it 'waits when a placeholder names a version in the fixture' do
+      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|2.0.0"))
+
+      expect(result.result).to eq('wait')
+    end
+
+    it 'fails before waiting when a placeholder names a version that is not in the fixture' do
+      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|3.0.0"))
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{expiring_url}|3.0.0, but no $next-question template Questionnaire")
+    end
+  end
+
   describe 'when no short_circuit_pass_input is configured' do
     it 'always proceeds to wait for the interaction' do
       result = run(always_run_test_class, { client_id: })

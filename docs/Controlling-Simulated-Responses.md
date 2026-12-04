@@ -222,9 +222,10 @@ Questionnaire is an error, reported before the interaction starts when possible.
 
 A Questionnaire in a package bundle, or contained in a QuestionnaireResponse in a package
 bundle, with an `expired-since-last-retrieval` extension (`valueBoolean` `true`) gets an
-`effectivePeriod.end` set to a time between Inferno's first package response in the group and
-the current request, so the client sees that it has expired since it was last retrieved. Inferno
-uses this only in the template it returns to a `changedsince` request in group 2.5.
+`effectivePeriod.end` set to halfway between Inferno's latest package response in the group and
+the current request, so the client sees that it has expired since it was last retrieved. Each such
+request gets its own end time. Inferno uses this only in the template it returns to a `changedsince`
+request in group 2.5.
 
 ### Dynamic Tokens
 

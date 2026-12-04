@@ -23,12 +23,9 @@ module DaVinciDTRTestKit
       requests = load_tagged_requests(*scenario_tags(CLIENT_NEXT_TAG, RESUME_BEFORE_PAUSE_TAG))
       skip_if requests.blank?, 'No $next-question requests were made before the QuestionnaireResponse was saved.'
 
-      assert requests.any? { |request| answer(request, QUESTION_1).present? },
-             'Before the QuestionnaireResponse was saved, no $next-question request included an answer to ' \
-             'question 1, so Inferno never returned question 2.'
-      assert requests.none? { |request| answer(request, QUESTION_2).present? },
-             'Question 2 was answered before the QuestionnaireResponse was saved. Save it and close DTR ' \
-             'after question 2 is returned, without answering question 2.'
+      errors = saved_part_way_errors(requests, first_question: QUESTION_1, second_question: QUESTION_2,
+                                               second_question_hint: 'without answering question 2')
+      assert errors.empty?, errors.join(' ')
     end
   end
 end

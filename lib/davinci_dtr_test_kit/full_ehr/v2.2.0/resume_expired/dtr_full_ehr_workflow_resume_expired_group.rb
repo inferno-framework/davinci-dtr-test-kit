@@ -24,7 +24,7 @@ module DaVinciDTRTestKit
       2. Relaunch DTR from the saved QuestionnaireResponse. When resuming, the client SHALL invoke
          the $questionnaire-package operation with the `changedsince` timestamp to see if the
          Questionnaire package has changed since it was last retrieved. Inferno will respond with
-         version 1, with an `effectivePeriod` that ended between its first retrieval and this request,
+         version 1, with an `effectivePeriod` that ended between its last retrieval and this request,
          and version 2, which replaces it.
       3. Stop the expired QuestionnaireResponse, and complete and save version 2.
 

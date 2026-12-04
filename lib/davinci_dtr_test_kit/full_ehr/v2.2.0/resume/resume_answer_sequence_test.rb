@@ -59,16 +59,8 @@ module DaVinciDTRTestKit
     end
 
     def before_pause_errors(requests)
-      errors = []
-      unless requests.any? { |request| answer(request, QUESTION_1).present? }
-        errors << 'Before the QuestionnaireResponse was saved, no $next-question request included an answer ' \
-                  'to question 1, so Inferno never returned question 2.'
-      end
-      if requests.any? { |request| answer(request, QUESTION_2).present? }
-        errors << 'Question 2 was answered before the QuestionnaireResponse was saved. Save it and close DTR ' \
-                  'after question 2 is returned, and answer question 2 after resuming.'
-      end
-      errors
+      saved_part_way_errors(requests, first_question: QUESTION_1, second_question: QUESTION_2,
+                                      second_question_hint: 'and answer question 2 after resuming')
     end
 
     # Requests are numbered as in the Requests tab: the requests before the pause come first.
