@@ -1,0 +1,43 @@
+require_relative '../../../tags'
+require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
+require_relative 'expired_questionnaire_helper'
+
+module DaVinciDTRTestKit
+  class DTRFullEHRV220ExpiredQuestionnaireNotContinuedTest < Inferno::Test
+    include ExpiredQuestionnaireHelper
+    include MultiRequestMessageHelper
+
+    id :dtr_full_ehr_v220_expired_questionnaire_not_continued
+    title 'Client stops completing the expired Questionnaire'
+    description %(
+      The DTR IG [requires](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-123)
+      that when a retrieved Questionnaire has an `effectivePeriod` that has ended, the DTR client
+      change the status of any work-in-progress QuestionnaireResponses for it to `stopped` and notify
+      the user that the previously recorded content has expired.
+
+      During this test, Inferno verifies that after it returned the saved Questionnaire as expired,
+      the client made no $next-question request to continue a QuestionnaireResponse for that
+      Questionnaire. The test is skipped if Inferno never returned the Questionnaire as expired.
+    )
+
+    verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-123'
+
+    run do
+      skip_if expiring_packages.blank?, no_expired_questionnaire_message
+
+      requests = load_tagged_requests(*scenario_tags(CLIENT_NEXT_TAG, RESUME_AFTER_PAUSE_TAG))
+      requests.each_with_index do |request, index|
+        canonical = request_questionnaire_canonical(request)
+        next unless expired_canonicals.include?(canonical) && request_time(request) > first_expiry_time
+
+        add_request_message('error',
+                            "After Inferno returned #{canonical} as expired, the client sent a $next-question " \
+                            'request to continue a QuestionnaireResponse for it.', index)
+      end
+
+      assert_no_error_messages(
+        "#{requests_with_errors_prefix}The client continued the expired Questionnaire. See Messages for details."
+      )
+    end
+  end
+end

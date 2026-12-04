@@ -21,7 +21,7 @@ module DaVinciDTRTestKit
       $questionnaire-package operation with the `changedsince` timestamp.
 
       During this test, Inferno verifies that at least one $questionnaire-package request made while resuming
-      (during the **Resume and complete the saved Questionnaire** wait) includes a `changedsince` parameter,
+      (during the second of the scenario's two waits) includes a `changedsince` parameter,
       and that each `changedsince` parameter, in any request of this scenario,
       - is an `instant` (a date and time with seconds and a time zone),
       - is not earlier than the time Inferno first returned a Questionnaire package during this scenario, and
@@ -59,10 +59,9 @@ module DaVinciDTRTestKit
         request.tags.include?(RESUME_AFTER_PAUSE_TAG)
       end
       assert resumed_with_changedsince,
-             'No $questionnaire-package request made while resuming (during the **Resume and complete the ' \
-             'saved Questionnaire** wait) included the `changedsince` parameter. When resuming a work in ' \
-             'progress QuestionnaireResponse, the client SHALL invoke the operation with the timestamp of ' \
-             'the last package retrieval.'
+             'No $questionnaire-package request made while resuming (during the second wait) included the ' \
+             '`changedsince` parameter. When resuming a work in progress QuestionnaireResponse, the client ' \
+             'SHALL invoke the operation with the timestamp of the last package retrieval.'
 
       assert_no_error_messages(
         "#{requests_with_errors_prefix}Invalid `changedsince` parameter(s). See Messages for details."
