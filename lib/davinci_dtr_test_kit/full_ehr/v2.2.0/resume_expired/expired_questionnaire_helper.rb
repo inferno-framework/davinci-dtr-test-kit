@@ -58,8 +58,7 @@ module DaVinciDTRTestKit
     # The full timestamp: a client can send its next request within the same second, so a time
     # truncated to seconds (as Time#to_s gives) can't order them.
     def request_time(request)
-      created_at = request.created_at
-      created_at.is_a?(Time) ? created_at : Time.parse(created_at.to_s)
+      request.created_at
     end
 
     def first_expiry_time

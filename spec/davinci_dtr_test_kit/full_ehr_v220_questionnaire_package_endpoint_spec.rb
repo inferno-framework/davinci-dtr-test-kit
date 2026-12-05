@@ -1141,14 +1141,39 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(expired_end).to be > latest_retrieval
       end
 
-      it 'expires version 1 again in a later changedsince request, after the previous changedsince response' do
+      it 'keeps the end time an earlier response gave version 1 in a later changedsince response' do
         create_earlier_retrieval(Time.now - 600)
         run(expiring_wait_test, client_id:)
         post_qp(with_changedsince: true)
         first_end = expired_end
         post_qp(with_changedsince: true)
 
-        expect(expired_end).to be > first_end
+        expect(expired_end).to eq(first_end)
+      end
+
+      it 'expires a Questionnaire marked in a tester-provided template, once a package was returned' do
+        marked_input_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_marked_input_test
+          input :qp_response_template, optional: true
+          config options: { qp_response_template_input: 'qp_response_template', dtr_workflow_tag: 'marked_input' }
+        end
+        marked = FHIR::Questionnaire.new(
+          url: expiring_url, version: '1.0.0', status: 'draft',
+          extension: [FHIR::Extension.new(
+            url: DaVinciDTRTestKit::InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL, valueBoolean: true
+          )]
+        )
+        template = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
+                                                      resource: FHIR::Bundle.new(type: 'collection',
+                                                                                 entry: [{ resource: marked }]) }])
+
+        run(marked_input_test, client_id:, qp_response_template: template.to_json)
+        post_qp(with_changedsince: false)
+        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
+
+        post_qp(with_changedsince: false)
+        expect(returned_questionnaires.first.dig('effectivePeriod', 'end')).to be_present
+        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
       end
 
       it 'reports nothing changed when the only earlier request was itself answered that nothing changed' do

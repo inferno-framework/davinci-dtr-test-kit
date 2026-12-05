@@ -119,33 +119,46 @@ module DaVinciDTRTestKit
           last_package_retrieval_time.present?
       end
 
-      # When Inferno last returned a Questionnaire package in this workflow (dtr_workflow_tag), before
-      # this request.
-      def last_package_retrieval_time
-        return @last_package_retrieval_time if defined?(@last_package_retrieval_time)
-
-        workflow_tag = test.config.options[:dtr_workflow_tag]
-        @last_package_retrieval_time =
-          if workflow_tag.present?
-            Inferno::Repositories::Requests.new
-              .tagged_requests(result.test_session_id, [QUESTIONNAIRE_PACKAGE_TAG, workflow_tag])
-              .select { |earlier| earlier.status == 200 && returned_package?(earlier) }
-              .map(&:created_at).max
-          end
+      # The earlier package responses in this workflow (dtr_workflow_tag), oldest first, each with its
+      # parsed Parameters.
+      def workflow_packages
+        @workflow_packages ||= load_workflow_packages
       end
 
-      def returned_package?(earlier_request)
-        return false if earlier_request.response_body.blank?
+      def load_workflow_packages
+        workflow_tag = test.config.options[:dtr_workflow_tag]
+        return [] if workflow_tag.blank?
+
+        successful = Inferno::Repositories::Requests.new
+          .tagged_requests(result.test_session_id, [QUESTIONNAIRE_PACKAGE_TAG, workflow_tag])
+          .select { |earlier| earlier.status == 200 }
+          .sort_by(&:index)
+        successful.filter_map do |earlier|
+          parameters = returned_package(earlier)
+          [earlier, parameters] if parameters.present?
+        end
+      end
+
+      # When Inferno last returned a Questionnaire package in this workflow, before this request.
+      def last_package_retrieval_time
+        workflow_packages.map { |earlier, _parameters| earlier.created_at }.max
+      end
+
+      # The response's Parameters, if it returned at least one package bundle.
+      def returned_package(earlier_request)
+        return if earlier_request.response_body.blank?
 
         parameters = FHIR.from_contents(earlier_request.response_body)
-        parameters.is_a?(FHIR::Parameters) && package_bundles(parameters).present?
+        parameters if parameters.is_a?(FHIR::Parameters) && package_bundles(parameters).present?
       rescue JSON::ParserError
-        false
+        nil
       end
 
       # A Questionnaire marked expired-since-last-retrieval (valueBoolean true) in the template expired
       # between the last package retrieval and this request: Inferno uses the time halfway between the
       # two, so the end is after the client last retrieved the Questionnaire and before this request.
+      # Once Inferno has returned the Questionnaire as expired, later responses keep that end time, so
+      # they don't contradict it.
       def expire_if_marked(questionnaire)
         marker = InfernoControlExtensions.find_extension(
           questionnaire, InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL
@@ -153,7 +166,22 @@ module DaVinciDTRTestKit
         return unless marker&.valueBoolean == true && last_package_retrieval_time.present?
 
         questionnaire.effectivePeriod ||= FHIR::Period.new
-        questionnaire.effectivePeriod.end = expiry_time
+        questionnaire.effectivePeriod.end = earlier_expiry_time(questionnaire) || expiry_time
+      end
+
+      # The end time an earlier response in this workflow gave the same Questionnaire (url and version).
+      def earlier_expiry_time(questionnaire)
+        earlier_questionnaires.find do |returned|
+          returned.url == questionnaire.url && returned.version == questionnaire.version &&
+            returned.effectivePeriod&.end.present?
+        end&.effectivePeriod&.end
+      end
+
+      # Every Questionnaire the earlier package responses in this workflow returned, oldest first.
+      def earlier_questionnaires
+        workflow_packages.map(&:last).flat_map do |parameters|
+          package_bundles(parameters).flat_map { |bundle| package_questionnaires(bundle) }
+        end
       end
 
       def expiry_time
