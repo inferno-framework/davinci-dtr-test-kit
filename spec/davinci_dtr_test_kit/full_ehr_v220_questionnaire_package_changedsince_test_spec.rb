@@ -69,6 +69,38 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnairePackageChangedSince
                       response_body: unchanged_response, wait_tag:)
   end
 
+  context 'when run as part of the Resume an Expired Questionnaire group' do
+    let(:expired_group_test) do
+      Inferno::Repositories::Tests.new.all.find do |test|
+        test.id.to_s.end_with?('dtr_full_ehr_v220_resume_expired-dtr_full_ehr_v220_qp_changedsince')
+      end
+    end
+
+    def create_scenario_request(created_at:, request_body:, wait_tag:)
+      repo_create(:request, direction: 'incoming', url: qp_url, test_session_id: test_session.id, result:,
+                            request_body:, response_body: package_response, status: 200, created_at:,
+                            tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, wait_tag, 'resume_expired'])
+    end
+
+    it 'passes a second changedsince request whose timestamp is the previous changedsince response time' do
+      create_scenario_request(created_at: retrieved_at, request_body: request_body, wait_tag: before_pause)
+      create_scenario_request(created_at: resumed_at,
+                              request_body: request_body(changedsince: retrieved_at.utc.iso8601), wait_tag: after_pause)
+      create_scenario_request(created_at: resumed_at + 120,
+                              request_body: request_body(changedsince: resumed_at.utc.iso8601), wait_tag: after_pause)
+
+      expect(expired_group_test.config.options[:dtr_workflow_tag]).to eq('resume_expired')
+      expect(run(expired_group_test).result).to eq('pass')
+    end
+
+    it 'fails when no request in the relaunch wait includes changedsince' do
+      create_scenario_request(created_at: retrieved_at, request_body: request_body, wait_tag: before_pause)
+      create_scenario_request(created_at: resumed_at, request_body: request_body, wait_tag: after_pause)
+
+      expect(run(expired_group_test).result).to eq('fail')
+    end
+  end
+
   it 'skips when no Questionnaire Package requests have been made' do
     result = run(described_class)
 

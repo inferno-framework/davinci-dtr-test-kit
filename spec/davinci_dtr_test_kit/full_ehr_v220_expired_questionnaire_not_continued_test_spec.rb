@@ -97,7 +97,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     expect(run(described_class).result).to eq('skip')
   end
 
-  it 'does not count a request for version 1 made before Inferno returned it as expired' do
+  it 'does not count a request for version 1 made before the client asked for changes and Inferno returned it as ' \
+     'expired, which the changedsince test covers' do
     create_expiring_response
     create_nq_request(after_pause, '1', { 'question-1' => 'first' }, created_at: resumed_at - 30)
 

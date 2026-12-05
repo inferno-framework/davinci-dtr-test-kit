@@ -13,10 +13,10 @@ module DaVinciDTRTestKit
     title 'Resume an Expired Questionnaire'
     id :dtr_full_ehr_v220_workflow_resume_expired
     description <<~DESCRIPTION
-      During this group, the DTR client will demonstrate that when it resumes an in-progress
-      QuestionnaireResponse whose Questionnaire has expired, it stops the in-progress
+      Using Inferno's Expiring Questionnaire, the DTR client will demonstrate that when it resumes an
+      in-progress QuestionnaireResponse whose Questionnaire has expired, it stops the in-progress
       QuestionnaireResponse, tells the user that the previously recorded content has expired, and
-      completes the new version of the Questionnaire instead, using Inferno's Expiring Questionnaire.
+      completes the new version instead.
       It is an adaptive Questionnaire with two versions of the same canonical URL, each with two
       required questions returned by $next-question one at a time. The tester will
       1. Retrieve version 1 of the Questionnaire, answer question 1 to get question 2, then save the
