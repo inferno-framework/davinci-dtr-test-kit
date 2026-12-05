@@ -153,6 +153,8 @@ described. Attesting false fails that test, and Inferno still checks the request
 If testers attest false in the first dialog, there is nothing to resume, so Inferno skips
 the second.
 
+The last two dialogs are attestations:
+
 3. In the third, testers confirm the same points about how the Questionnaire was
    displayed as in groups 2.1 and 2.2.
 4. After Inferno checks the requests, the fourth asks testers to attest that the client

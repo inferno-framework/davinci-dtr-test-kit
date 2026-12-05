@@ -54,7 +54,8 @@ module DaVinciDTRTestKit
           'a QuestionnaireResponse for it.'
       else
         "After Inferno returned #{expired_canonicals.join(', ')} as expired, the client sent a $next-question " \
-          "request for #{canonical} without a version, so Inferno counts it as continuing the expired version."
+          "request for #{canonical} without a version. Inferno counts it as continuing the expired version, " \
+          'since a request without a version can\'t be told apart from one for the new version.'
       end
     end
   end
