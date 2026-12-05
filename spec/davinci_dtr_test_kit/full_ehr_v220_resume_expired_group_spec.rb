@@ -91,7 +91,9 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
 
     expect(result.result).to eq('wait')
     expect(result.result_message).to include("- Relaunch DTR from the saved QuestionnaireResponse.\n")
-    expect(result.result_message).to include('Do not continue the saved response.')
+    expect(result.result_message).to include('- Check that the DTR client tells you the saved Questionnaire and its ' \
+                                             "recorded answers have\n  expired, and do not continue the saved " \
+                                             'response.')
     expect(result.result_message).to include('- Complete the new version of the Questionnaire')
     expect(result.result_message).to include('I attest that DTR was relaunched from the saved QuestionnaireResponse, ' \
                                              'the saved response was not continued, and the new version of the ' \

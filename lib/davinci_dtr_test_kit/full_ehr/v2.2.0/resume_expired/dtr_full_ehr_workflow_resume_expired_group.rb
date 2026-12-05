@@ -13,12 +13,12 @@ module DaVinciDTRTestKit
     title 'Resume an Expired Questionnaire'
     id :dtr_full_ehr_v220_workflow_resume_expired
     description <<~DESCRIPTION
-      Using Inferno's Expiring Questionnaire, the DTR client will demonstrate that when it resumes an
-      in-progress QuestionnaireResponse whose Questionnaire has expired, it stops the in-progress
+      During this group, the DTR client will demonstrate that when it resumes an in-progress
+      QuestionnaireResponse whose Questionnaire has expired, it stops the in-progress
       QuestionnaireResponse, tells the user that the previously recorded content has expired, and
-      completes the new version instead.
-      It is an adaptive Questionnaire with two versions of the same canonical URL, each with two
-      required questions returned by $next-question one at a time. The tester will
+      completes the new version instead, using Inferno's Expiring Questionnaire. It is an adaptive
+      Questionnaire with two versions of the same canonical URL, each with two required questions
+      returned by $next-question one at a time. The tester will
       1. Retrieve version 1 of the Questionnaire, answer question 1 to get question 2, then save the
          in-progress QuestionnaireResponse without answering question 2, and close DTR.
       2. Relaunch DTR from the saved QuestionnaireResponse. When resuming, the client SHALL invoke
@@ -95,8 +95,8 @@ module DaVinciDTRTestKit
               Inferno will wait while the tester uses the DTR client to resume the in-progress
               QuestionnaireResponse saved during the previous test, whose Questionnaire has since expired:
               - Relaunch DTR from the saved QuestionnaireResponse.
-              - The DTR client should tell you that the saved Questionnaire has expired and that the
-                answers recorded for it have expired. Do not continue the saved response.
+              - Check that the DTR client tells you the saved Questionnaire and its recorded answers have
+                expired, and do not continue the saved response.
               - Complete the new version of the Questionnaire: answer its question 1 and continue the
                 form to get question 2, then answer question 2 and continue the form to complete it.
               - Save the completed form.
