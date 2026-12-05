@@ -84,8 +84,9 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     message = Inferno::Repositories::Results.new.current_results_for_test_session(test_session.id)
       .find { |candidate| candidate.id == result.id }.messages.map(&:message).first
     expect(message).to eq("(Request 2) After Inferno returned #{canonical('1')} as expired, the client sent a " \
-                          "$next-question request for #{expiring_url} without a version, so Inferno counts it " \
-                          'as continuing the expired version.')
+                          "$next-question request for #{expiring_url} without a version. Inferno counts it as " \
+                          'continuing the expired version, since a request without a version can\'t be told apart ' \
+                          'from one for the new version.')
   end
 
   it 'skips when the effectivePeriod end Inferno returned cannot be read as a time' do

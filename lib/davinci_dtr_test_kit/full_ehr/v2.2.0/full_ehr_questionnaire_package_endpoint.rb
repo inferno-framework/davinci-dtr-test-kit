@@ -158,9 +158,9 @@ module DaVinciDTRTestKit
 
       def expiry_time
         @expiry_time ||= begin
+          # Milliseconds, so that the end stays after the last retrieval even when the two are close.
           last = last_package_retrieval_time
-          last = Time.parse(last.to_s) unless last.is_a?(Time)
-          Time.at(last + ((Time.now - last) / 2)).utc.iso8601
+          Time.at(last + ((Time.now - last) / 2)).utc.iso8601(3)
         end
       end
 

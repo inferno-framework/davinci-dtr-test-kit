@@ -1102,33 +1102,53 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(returned_questionnaires.first['effectivePeriod']).to be_nil
       end
 
-      it 'expires version 1 again in a later changedsince request, after the previous changedsince response' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-        first_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
-        before_previous_response = Time.now
-        # The end time is in whole seconds, so the gap must be long enough for the halfway point to
-        # land in a later second.
-        sleep 2.1
-        post_qp(with_changedsince: true)
-
-        later_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
-        expect(later_end).to be > first_end
-        expect(later_end).to be_between(before_previous_response.floor - 1, Time.now)
+      # An earlier package response in the scenario, stored at a fixed time so the halfway point can be
+      # checked exactly.
+      def create_earlier_retrieval(created_at)
+        package = { resourceType: 'Parameters',
+                    parameter: [{ name: 'packagebundle', resource: { resourceType: 'Bundle', type: 'collection' } }] }
+        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
+                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
+                              request_body: nil, response_body: package.to_json, created_at:,
+                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume_expired'])
       end
 
-      it 'sets the end after the latest package response, when the client retrieved the package more than once' do
+      def halfway(earlier, later) = earlier + ((later - earlier) / 2)
+
+      def expired_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
+
+      it 'sets the end halfway between the last package response and the changedsince request' do
+        retrieved_at = Time.now - 600
+        create_earlier_retrieval(retrieved_at)
         run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-        sleep 1.1
-        before_latest_retrieval = Time.now
-        post_qp(with_changedsince: false)
-        sleep 1.1
+        before_request = Time.now
+        post_qp(with_changedsince: true)
+        after_request = Time.now
+
+        expect(expired_end).to be_between(halfway(retrieved_at, before_request) - 0.001,
+                                          halfway(retrieved_at, after_request) + 0.001)
+      end
+
+      it 'uses the latest package response when the client retrieved the package more than once' do
+        create_earlier_retrieval(Time.now - 600)
+        latest_retrieval = Time.now - 120
+        create_earlier_retrieval(latest_retrieval)
+        run(expiring_wait_test, client_id:)
+        before_request = Time.now
         post_qp(with_changedsince: true)
 
-        expect(Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end')))
-          .to be >= before_latest_retrieval.floor
+        expect(expired_end).to be >= halfway(latest_retrieval, before_request) - 0.001
+        expect(expired_end).to be > latest_retrieval
+      end
+
+      it 'expires version 1 again in a later changedsince request, after the previous changedsince response' do
+        create_earlier_retrieval(Time.now - 600)
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: true)
+        first_end = expired_end
+        post_qp(with_changedsince: true)
+
+        expect(expired_end).to be > first_end
       end
 
       it 'reports nothing changed when the only earlier request was itself answered that nothing changed' do
