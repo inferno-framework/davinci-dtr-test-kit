@@ -95,6 +95,83 @@ the `information-origin` source is `auto-client` for Last Name, `override` for P
 First Name, and `manual` for New Information, and that the two answers the user entered
 have an `author` with a `practitioner` reference identifying the user.
 
+## Resume a Questionnaire Tests Execution
+
+Group "2.4 Resume a Questionnaire" checks that the client can save an in-progress
+QuestionnaireResponse and resume it later. It must be executed after the group
+"1 Client Registration". Inferno always returns its Resume Questionnaire, an adaptive
+Questionnaire with three required questions. Inferno returns each question through
+$next-question once the previous one is answered.
+
+Inferno displays two "User Action Required" dialogs:
+1. In the first, testers retrieve the Questionnaire and answer question 1, which gets
+   question 2. Without answering question 2, they save the in-progress
+   QuestionnaireResponse and close DTR.
+2. In the second, testers relaunch DTR from the saved QuestionnaireResponse. The
+   client should call $questionnaire-package with the `changedsince` parameter,
+   and Inferno responds that nothing has changed. Testers then answer question 2,
+   which gets question 3, answer question 3, and save the completed
+   QuestionnaireResponse.
+
+In each dialog, testers attest whether they completed the step as described. Attesting
+false fails that test, and Inferno still checks the requests made. If testers attest
+false in the first dialog, there is nothing to resume, so Inferno skips the second.
+
+Inferno then asks testers to confirm the same points as in groups 2.1 and 2.2.
+
+From the $next-question requests, Inferno checks that question 1 was answered before
+saving and question 2 was not, and that after resuming, the requests still carried the
+answer to question 1 and the QuestionnaireResponse was completed. Inferno also checks
+that the resumed $questionnaire-package request included a valid `changedsince`
+timestamp.
+
+## Resume an Expired Questionnaire Tests Execution
+
+Group "2.5 Resume an Expired Questionnaire" checks that when the client resumes an
+in-progress QuestionnaireResponse whose Questionnaire has expired, it stops that
+QuestionnaireResponse, tells the user that the previously recorded content has expired,
+and completes the new version of the Questionnaire instead. It must be executed after
+the group "1 Client Registration". Inferno always returns its Expiring Questionnaire, an
+adaptive Questionnaire with two versions of the same canonical URL, each with two
+required questions. Inferno returns each question through $next-question once the
+previous one is answered.
+
+Inferno displays four "User Action Required" dialogs. The first two guide testers
+through the interaction:
+1. In the first, testers retrieve version 1 of the Questionnaire and answer question 1,
+   which gets question 2. Without answering question 2, they save the in-progress
+   QuestionnaireResponse and close DTR.
+2. In the second, testers relaunch DTR from the saved QuestionnaireResponse. The
+   client should call $questionnaire-package with the `changedsince` parameter, and
+   Inferno responds with version 1, now expired, and version 2, which replaces it. The
+   client should tell testers that the saved Questionnaire and its recorded answers have
+   expired. Testers don't continue the saved QuestionnaireResponse, and instead complete
+   and save version 2.
+
+In each of these two dialogs, testers attest whether they completed the step as
+described. Attesting false fails that test, and Inferno still checks the requests made.
+If testers attest false in the first dialog, there is nothing to resume, so Inferno skips
+the second.
+
+The last two dialogs are attestations:
+
+3. In the third, testers confirm the same points about how the Questionnaire was
+   displayed as in groups 2.1 and 2.2.
+4. After Inferno checks the requests, the fourth asks testers to attest that the client
+   told the user that the Questionnaire and its previously recorded content had expired,
+   and changed the status of the saved QuestionnaireResponse to `stopped`. Inferno
+   displays it only if it returned version 1 as expired.
+
+From the requests, Inferno checks that question 1 of version 1 was answered before saving
+and question 2 was not, that the resumed $questionnaire-package request included a valid
+`changedsince` timestamp, that the client made no $next-question request for version 1
+after Inferno returned it as expired, and that version 2 was completed.
+
+The optional `$log-questionnaire-errors` tests check that the client reported the expired
+Questionnaire to the payer with `$log-questionnaire-errors`, unless it asked for version 1
+explicitly by its versioned canonical, and that the requests conform to the operation's
+input profile.
+
 ## Error Handling Tests Execution
 
 The "Error Handling" group checks how the client handles a problem with a

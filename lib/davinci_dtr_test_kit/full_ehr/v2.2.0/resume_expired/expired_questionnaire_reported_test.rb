@@ -1,0 +1,69 @@
+require_relative '../../../tags'
+require_relative 'expired_questionnaire_helper'
+
+module DaVinciDTRTestKit
+  class DTRFullEHRV220ExpiredQuestionnaireReportedTest < Inferno::Test
+    include ExpiredQuestionnaireHelper
+
+    id :dtr_full_ehr_v220_expired_questionnaire_reported
+    title 'Client reports the expired Questionnaire to the payer'
+    description %(
+      The DTR IG [recommends](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-124)
+      that the DTR client report an error to the payer when it retrieves an expired Questionnaire without
+      having asked for that version explicitly. The IG's operation for reporting Questionnaire errors to the
+      payer is
+      [`$log-questionnaire-errors`](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html).
+
+      During this test, Inferno verifies that after it returned the saved Questionnaire as expired, the
+      client sent a `$log-questionnaire-errors` request whose `questionnaire` parameter identifies the
+      expired Questionnaire. The test is omitted if the client asked for the expired version explicitly
+      (a `questionnaire` parameter with its versioned canonical) in each request that returned it, and
+      skipped if Inferno never returned the Questionnaire as expired.
+    )
+
+    optional
+    verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-124'
+
+    run do
+      skip_if expiring_packages.blank?, no_expired_questionnaire_message
+      omit_if expiring_packages.all? { |package| explicitly_requested?(package) },
+              'The client asked for the expired version of the Questionnaire explicitly, by its versioned ' \
+              'canonical, so it is not expected to report an error.'
+
+      log_requests = load_tagged_requests(*scenario_tags(CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG, RESUME_AFTER_PAUSE_TAG))
+      reported = log_requests.any? do |request|
+        request_time(request) > first_expiry_time && reports_expired_questionnaire?(request)
+      end
+
+      assert reported,
+             "The client did not report the expired Questionnaire (#{expired_canonicals.join(', ')}) to the " \
+             'payer: no `$log-questionnaire-errors` request made after Inferno returned it as expired had a ' \
+             '`questionnaire` parameter identifying it.'
+    end
+
+    private
+
+    # The request that returned the expired Questionnaires named each of them by its versioned canonical.
+    def explicitly_requested?(package)
+      requested = parameter_canonicals(package[:request].request_body, 'questionnaire')
+      package[:expired].all? { |questionnaire| requested.include?(questionnaire_canonical_url(questionnaire)) }
+    end
+
+    # The canonical may leave out the version (oper-3 only recommends it), but must name the expired url,
+    # and the expired version if it has one.
+    def reports_expired_questionnaire?(request)
+      parameter_canonicals(request.request_body, 'questionnaire').any? { |canonical| expired_canonical?(canonical) }
+    end
+
+    def parameter_canonicals(body, name)
+      return [] if body.blank?
+
+      parameters = FHIR.from_contents(body)
+      return [] unless parameters.is_a?(FHIR::Parameters)
+
+      parameters.parameter.select { |param| param.name == name }.filter_map(&:valueCanonical)
+    rescue JSON::ParserError
+      []
+    end
+  end
+end

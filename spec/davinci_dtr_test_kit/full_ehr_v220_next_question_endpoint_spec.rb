@@ -404,7 +404,80 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
       expect(last_response.status).to eq(400)
       parsed = JSON.parse(last_response.body)
       expect(parsed['resourceType']).to eq('OperationOutcome')
-      expect(parsed['issue'].first['details']['text']).to include('not returned by $questionnaire-package')
+      expect(parsed['issue'].first['details']['text'])
+        .to include('was not returned by an earlier $questionnaire-package request')
+    end
+
+    context 'when a later wait resumes a Questionnaire packaged during an earlier wait' do
+      # Two waits of the same workflow, as in the Resume a Questionnaire group.
+      def resume_wait_test(test_id, workflow_tag:)
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id test_id
+          input :qp_response_template, optional: true
+          input :nq_questionnaire_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            nq_questionnaire_template_input: 'nq_questionnaire_template',
+            dtr_workflow_tag: workflow_tag,
+            dtr_sub_workflow_tag: "#{test_id}_tag"
+          }
+        end
+      end
+
+      def run_wait(test_class)
+        run(test_class, client_id:,
+                        qp_response_template: adaptive_questionnaire_package_json,
+                        nq_questionnaire_template: valid_nq_questionnaire_template_json)
+      end
+
+      # The package is returned during the first wait; the $next-question request comes during the second.
+      # Test ids differ by setting: the endpoint looks the waiting test up by id, and the test repository
+      # keeps the first class registered under an id.
+      def package_then_resume(workflow_tag:, resume_workflow_tag: workflow_tag)
+        suffix = workflow_tag ? 'workflow' : 'no_workflow'
+        resume_suffix = resume_workflow_tag == workflow_tag ? suffix : 'other_workflow'
+        first_wait = run_wait(resume_wait_test(:"dtr_full_ehr_v220_nq_endpoint_spec_resume_first_#{suffix}",
+                                               workflow_tag:))
+        post_qp_with_token
+        Inferno::Repositories::TestRuns.new.mark_as_done(first_wait.test_run_id)
+        run_wait(resume_wait_test(:"dtr_full_ehr_v220_nq_endpoint_spec_resume_second_#{resume_suffix}",
+                                  workflow_tag: resume_workflow_tag))
+        post_nq_with_token
+      end
+
+      it 'accepts the Questionnaire when both waits have the same dtr_workflow_tag' do
+        package_then_resume(workflow_tag: 'resume_flow')
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)['resourceType']).to eq('QuestionnaireResponse')
+      end
+
+      it 'tags the request with the dtr_sub_workflow_tag of the waiting test' do
+        package_then_resume(workflow_tag: 'resume_flow')
+
+        tagged = requests_repo.tagged_requests(
+          test_session.id,
+          [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'resume_flow',
+           'dtr_full_ehr_v220_nq_endpoint_spec_resume_second_workflow_tag']
+        )
+        expect(tagged.length).to eq(1)
+      end
+
+      it 'rejects the Questionnaire when it was packaged in a different dtr_workflow_tag' do
+        package_then_resume(workflow_tag: 'resume_flow', resume_workflow_tag: 'other_flow')
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
+      end
+
+      it 'rejects the Questionnaire when the waits have no dtr_workflow_tag' do
+        package_then_resume(workflow_tag: nil)
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
+      end
     end
 
     it 'returns 400 with OperationOutcome when the questionnaire from $questionnaire-package is not adaptive' do
@@ -556,6 +629,142 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
         parsed = JSON.parse(last_response.body)
         expect(parsed['resourceType']).to eq('OperationOutcome')
         expect(parsed['issue'].first['details']['text']).to include('FHIRPath service returned 422')
+      end
+
+      context 'when the fixture is a JSON array of versions of the same Questionnaire' do
+        let(:expiring_url) do
+          'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
+        end
+
+        # The Resume an Expired Questionnaire templates: versions 1 and 2 of one canonical URL.
+        let(:versions_fixture_test) do
+          Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+            id :dtr_full_ehr_v220_nq_endpoint_spec_versions_fixture
+            input :qp_response_template, optional: true
+            config options: {
+              qp_response_template_input: 'qp_response_template',
+              nq_questionnaire_template_fixture:
+                'resume_expired/resume_expired_adaptive_next_question_templates.json',
+              dtr_workflow_tag: nil
+            }
+          end
+        end
+
+        def adaptive_questionnaire(version)
+          FHIR::Questionnaire.new(
+            id: 'expiring', url: expiring_url, version:, status: 'draft',
+            extension: [FHIR::Extension.new(
+              url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive',
+              valueBoolean: true
+            )]
+          )
+        end
+
+        def package_json(*versions)
+          FHIR::Parameters.new(
+            parameter: versions.map do |version|
+              FHIR::Parameters::Parameter.new(
+                name: 'packagebundle',
+                resource: FHIR::Bundle.new(type: 'collection',
+                                           entry: [FHIR::Bundle::Entry.new(resource: adaptive_questionnaire(version))])
+              )
+            end
+          ).to_json
+        end
+
+        def post_nq_for_version(version)
+          body = FHIR::Parameters.new(
+            parameter: [FHIR::Parameters::Parameter.new(
+              name: 'questionnaire-response',
+              resource: FHIR::QuestionnaireResponse.new(status: 'in-progress',
+                                                        contained: [adaptive_questionnaire(version)])
+            )]
+          ).to_json
+          header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+          post(nq_server_endpoint, body, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => nq_server_endpoint)
+        end
+
+        def returned_link_ids
+          JSON.parse(last_response.body).fetch('contained', [])
+            .find { |resource| resource['resourceType'] == 'Questionnaire' }
+            &.fetch('item', [])&.map { |item| item['linkId'] } || []
+        end
+
+        before do
+          # Question 2 of each version is gated on question 1 being answered, which it isn't yet.
+          stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
+            status: 200, body: [].to_json, headers: { 'Content-Type' => 'application/json' }
+          )
+        end
+
+        it 'returns the first question of version 1 when the client asks about version 1' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('1.0.0', '2.0.0'))
+          post_qp_with_token
+          post_nq_for_version('1.0.0')
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['question-1'])
+        end
+
+        it 'returns the first question of version 2 when the client asks about version 2' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('1.0.0', '2.0.0'))
+          post_qp_with_token
+          post_nq_for_version('2.0.0')
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['version-2-question-1'])
+        end
+
+        it 'returns 400 with OperationOutcome when no version in the fixture matches the requested version' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json('3.0.0'))
+          post_qp_with_token
+          post_nq_for_version('3.0.0')
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to eq("No $next-question template Questionnaire matches #{expiring_url}|3.0.0.")
+        end
+
+        it 'returns 400 with OperationOutcome when the request has no version and an input array has several' do
+          versions_input = [JSON.parse(adaptive_questionnaire('1.0.0').to_json),
+                            JSON.parse(adaptive_questionnaire('2.0.0').to_json)].to_json
+          run(nq_input_test, client_id:, qp_response_template: package_json(nil),
+                             nq_questionnaire_template: versions_input)
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to start_with("The contained Questionnaire #{expiring_url} has no version, and the $next-question " \
+                           'templates have more than one')
+        end
+
+        it 'uses the template without a version for a request without one, when the array also has a versioned one' do
+          unversioned = JSON.parse(adaptive_questionnaire(nil).to_json)
+            .merge('item' => [{ 'linkId' => 'unversioned', 'text' => 'Unversioned', 'type' => 'string' }])
+          versioned = JSON.parse(adaptive_questionnaire('1.0.0').to_json)
+            .merge('item' => [{ 'linkId' => 'versioned', 'text' => 'Versioned', 'type' => 'string' }])
+          run(nq_input_test, client_id:, qp_response_template: package_json(nil),
+                             nq_questionnaire_template: [versioned, unversioned].to_json)
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(200)
+          expect(returned_link_ids).to eq(['unversioned'])
+        end
+
+        it 'returns 400 with OperationOutcome when the request has no version and the fixture has several' do
+          run(versions_fixture_test, client_id:, qp_response_template: package_json(nil))
+          post_qp_with_token
+          post_nq_for_version(nil)
+
+          expect(last_response.status).to eq(400)
+          expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+            .to eq("The contained Questionnaire #{expiring_url} has no version, and the $next-question templates " \
+                   'have more than one version of it (1.0.0, 2.0.0). The contained Questionnaire must have the ' \
+                   'version of the ' \
+                   'Questionnaire Inferno returned.')
+        end
       end
     end
 
@@ -1631,7 +1840,8 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
         expect(last_response.status).to eq(400)
         parsed = JSON.parse(last_response.body)
         expect(parsed['resourceType']).to eq('OperationOutcome')
-        expect(parsed['issue'].first['details']['text']).to include('not returned by $questionnaire-package')
+        expect(parsed['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
       end
     end
 

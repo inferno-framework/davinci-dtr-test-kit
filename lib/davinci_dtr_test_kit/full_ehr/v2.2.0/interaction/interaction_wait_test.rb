@@ -71,6 +71,7 @@ module DaVinciDTRTestKit
     MESSAGE
 
     run do
+      skip_if_earlier_wait_attested_false
       clear_short_circuit_flag
       unless run_tests?
         short_circuit_validation_tests(:pass)
@@ -172,6 +173,34 @@ module DaVinciDTRTestKit
       }
     end
 
+    # A wait that continues an interaction started by an earlier wait in the same group (option
+    # `skip_if_attested_false`, the id of that earlier wait) has nothing to continue when the
+    # tester attested false to the earlier one, so it skips instead of waiting.
+    def skip_if_earlier_wait_attested_false
+      earlier_wait_id = config.options[:skip_if_attested_false]
+      return if earlier_wait_id.blank?
+
+      earlier_wait = earlier_wait_test(earlier_wait_id.to_s)
+      earlier_result = Inferno::Repositories::Results.new.current_result_for_test_session(test_session_id,
+                                                                                          test_id: earlier_wait.id)
+      skip_if earlier_result&.result == 'fail',
+              "Skipped because the tester attested that the previous step, '#{earlier_wait.title}', " \
+              'was not completed as described.'
+    end
+
+    def earlier_wait_test(earlier_wait_id)
+      siblings = self.class.parent&.children || []
+      matches = siblings.select do |child|
+        child.id.to_s == earlier_wait_id || child.id.to_s.end_with?("-#{earlier_wait_id}")
+      end
+      return matches.first if matches.one?
+
+      raise Inferno::Exceptions::TestSuiteImplementationException.new(
+        'skip_if_attested_false option',
+        "expected one test in the same group with id '#{earlier_wait_id}', found #{matches.length}"
+      )
+    end
+
     def run_tests?
       input_name = config.options[:short_circuit_pass_input]
       return true if input_name.blank?
@@ -253,7 +282,8 @@ module DaVinciDTRTestKit
     def next_question_templates
       @next_question_templates ||=
         if config.options[:nq_questionnaire_template_fixture].present?
-          [FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]].grep(FHIR::Questionnaire)
+          fixture = FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]
+          questionnaires_from_template_fixture(fixture)
         elsif config.options[:nq_questionnaire_template_input].present?
           questionnaires_from_template_value(send(config.options[:nq_questionnaire_template_input]))
         else

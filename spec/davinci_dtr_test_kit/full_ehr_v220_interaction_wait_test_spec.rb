@@ -114,6 +114,54 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
     end
   end
 
+  describe 'when the $next-question template fixture is a JSON array of versions' do
+    let(:expiring_url) do
+      'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
+    end
+    let(:versions_fixture_test) do
+      Class.new(described_class) do
+        id :interaction_wait_spec_versions_fixture_test
+        input :qp_template, type: 'textarea', optional: true
+        config options: {
+          qp_response_template_input: 'qp_template',
+          nq_questionnaire_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json'
+        }
+      end
+    end
+
+    before do
+      tests_repo = Inferno::Repositories::Tests.new
+      tests_repo.insert(versions_fixture_test) unless tests_repo.exists?(versions_fixture_test.id.to_s)
+    end
+
+    def placeholder_template(canonical)
+      FHIR::Parameters.new(
+        parameter: [FHIR::Parameters::Parameter.new(
+          name: 'packagebundle',
+          resource: FHIR::Bundle.new(type: 'collection', entry: [FHIR::Bundle::Entry.new(
+            resource: FHIR::Questionnaire.new(status: 'draft', extension: [FHIR::Extension.new(
+              url: DaVinciDTRTestKit::InfernoControlExtensions::USE_NEXT_QUESTION_TEMPLATE_URL,
+              valueCanonical: canonical
+            )])
+          )])
+        )]
+      ).to_json
+    end
+
+    it 'waits when a placeholder names a version in the fixture' do
+      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|2.0.0"))
+
+      expect(result.result).to eq('wait')
+    end
+
+    it 'fails before waiting when a placeholder names a version that is not in the fixture' do
+      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|3.0.0"))
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{expiring_url}|3.0.0, but no $next-question template Questionnaire")
+    end
+  end
+
   describe 'when no short_circuit_pass_input is configured' do
     it 'always proceeds to wait for the interaction' do
       result = run(always_run_test_class, { client_id: })
@@ -158,6 +206,20 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(result.result_message).to start_with('Inferno will wait while the tester uses the DTR client')
       expect(result.result_message).to match(%r{\[Click here\]\(\S+/resume_pass\?token=#{client_id}\)})
       expect(result.result_message).to include("\n### Endpoints\n")
+    end
+
+    it 'closes the code span around the FHIR Base URL in the standard message' do
+      result = run(always_run_test_class, { client_id: })
+
+      expect(result.result_message).to match(%r{^- FHIR Base: `\S+/fhir`$})
+    end
+
+    it 'indents no line by four or more spaces, so no part renders as a code block' do
+      [custom_message_test_class, always_run_test_class].each do |test_class|
+        result = run(test_class, { client_id: })
+
+        expect(result.result_message.lines.grep(/\A {4,}\S/)).to be_empty
+      end
     end
   end
 
@@ -226,6 +288,67 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
 
       expect(result.result).to eq('error')
       expect(result.result_message).to include('not both')
+    end
+  end
+
+  describe 'config.options[:skip_if_attested_false]' do
+    let(:unknown_earlier_wait_test_class) do
+      Class.new(described_class) do
+        id :skip_if_attested_false_unknown_wait_spec_test
+        config options: { skip_if_attested_false: 'no_such_wait' }
+      end
+    end
+
+    before do
+      tests_repo = Inferno::Repositories::Tests.new
+      unless tests_repo.exists?(unknown_earlier_wait_test_class.id.to_s)
+        tests_repo.insert(unknown_earlier_wait_test_class)
+      end
+    end
+
+    # Two waits in a group, as in the Resume a Questionnaire group; the second skips after a false
+    # attestation to the first. `later_option` is the second wait's skip_if_attested_false value.
+    def waits_in_group(group_id, later_option, extra_child: nil)
+      base = described_class
+      tests_repo = Inferno::Repositories::Tests.new
+      %i[earlier_wait later_wait].each do |child_id|
+        base_id = :"#{group_id}_#{child_id}_base"
+        tests_repo.insert(Class.new(base) { id base_id }) unless tests_repo.exists?(base_id.to_s)
+      end
+      group = Class.new(Inferno::TestGroup) do
+        id group_id
+        test from: :"#{group_id}_earlier_wait_base", id: :earlier_wait
+        test from: :"#{group_id}_earlier_wait_base", id: extra_child if extra_child
+        test from: :"#{group_id}_later_wait_base", id: :later_wait do
+          config options: { skip_if_attested_false: later_option }
+        end
+      end
+      groups_repo = Inferno::Repositories::TestGroups.new
+      groups_repo.insert(group) unless groups_repo.exists?(group.id.to_s)
+      group.tests
+    end
+
+    it 'skips after a false attestation when the option is the earlier wait\'s full id' do
+      earlier, later = waits_in_group(:skip_full_id_spec_group, 'skip_full_id_spec_group-earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'fail')
+
+      expect(run(later, { client_id: }).result).to eq('skip')
+    end
+
+    it 'errors with an implementation message when more than one test has the configured id' do
+      *, later = waits_in_group(:skip_two_match_spec_group, 'earlier_wait', extra_child: :'copy-earlier_wait')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include("expected one test in the same group with id 'earlier_wait', found 2")
+    end
+
+    it 'errors with an implementation message when no earlier wait has the configured id' do
+      result = run(unknown_earlier_wait_test_class, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include("expected one test in the same group with id 'no_such_wait', found 0")
     end
   end
 end

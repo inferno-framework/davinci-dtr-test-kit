@@ -17,15 +17,28 @@ module DaVinciDTRTestKit
   # - dtr_workflow_tag: (Required) provide a tag for use in distinguishing requests made
   #   during this interaction test. Used to scope the verifications performed
   #   to just those received during this group's interaction.
+  # - dtr_sub_workflow_tag: (Optional) set on an individual interaction wait test to add a tag to
+  #   the requests received during that wait, so that later tests can tell apart the sets of
+  #   requests made within the scenario, such as when the group has more than one wait test.
   # - qp_single_use: (Optional) set to true if Inferno should return only one successful
   #   response to the $questionnaire-package operation during the interaction.
   #   If set, subsequent calls to the operation will return an OperationOutcome.
+  # - qp_changedsince_response_template_fixture: (Optional) set on an interaction wait test, to a
+  #   fixture path like qp_response_template_fixture. A $questionnaire-package request with
+  #   `changedsince`, made during that wait after Inferno returned a package in the workflow, gets a
+  #   response built from this template instead of the "nothing has changed" response. Questionnaires
+  #   in it marked with the expired-since-last-retrieval extension get an effectivePeriod.end between
+  #   the last package retrieval and the request. Only used with qp_response_template_fixture: with
+  #   qp_response_template_input, changedsince requests always get the "nothing has changed" response.
   # - interaction_message / interaction_attestation: (Optional, set at most one) customize the start
   #   of the interaction wait message (everything before the endpoint details). interaction_message
   #   is markdown with `%<continuation_url>s` where the link to continue belongs. interaction_attestation
   #   is a Hash of `instructions` and a `statement` completing "I attest that ...", which Inferno lays
   #   out in the standard true / false attestation format. If neither is set, the standard message is
   #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
+  # - skip_if_attested_false: (Optional) set on an interaction wait test that continues an earlier
+  #   wait in the same group, to the id of that earlier wait. The test skips instead of waiting
+  #   when the tester attested false to the earlier wait.
   # - qp_response_template_*: (Required) one of the following must be set to specified
   #   to indicate the source of the template that Inferno will use to build for responses
   #   to $questionnaire-package operation requests. Templates come in the form of a FHIR

@@ -33,6 +33,7 @@ module DaVinciDTRTestKit
       def tags
         tags = [CLIENT_NEXT_TAG]
         tags << test.config.options[:dtr_workflow_tag] if test.config.options[:dtr_workflow_tag].present?
+        tags << test.config.options[:dtr_sub_workflow_tag] if test.config.options[:dtr_sub_workflow_tag].present?
         unless test.config.options[:dtr_exclude_from_questionnaire_must_support]
           tags << CLIENT_QUESTIONNAIRE_MUST_SUPPORT
         end
@@ -160,8 +161,8 @@ module DaVinciDTRTestKit
         unless packaged_questionnaire.present?
           return operation_outcome('error', 'invalid',
                                    'Invalid QuestionnaireResponse for $next-question request: ' \
-                                   "questionnaire #{target_questionnaire_canonical} not returned " \
-                                   'by $questionnaire-package during this wait test.')
+                                   "questionnaire #{target_questionnaire_canonical} was not returned " \
+                                   'by an earlier $questionnaire-package request in this scenario.')
         end
         unless adaptive_questionnaire?(packaged_questionnaire)
           return operation_outcome('error', 'invalid',
@@ -194,7 +195,18 @@ module DaVinciDTRTestKit
         requests_repo = Inferno::Repositories::Requests.new
         previous_requests = requests_repo.requests_for_result(result.id)
         previous_requests.select { |req| req.url.include?('$questionnaire-package') && req.status == 200 }
-          .map { |req| requests_repo.find_full_request(req.id) }
+          .map { |req| requests_repo.find_full_request(req.id) } + earlier_workflow_package_requests(requests_repo)
+      end
+
+      # Questionnaires returned by $questionnaire-package during earlier tests of the same workflow
+      # (dtr_workflow_tag) are accepted too, such as when a scenario resumes a Questionnaire in a
+      # later wait.
+      def earlier_workflow_package_requests(requests_repo)
+        workflow_tag = test.config.options[:dtr_workflow_tag]
+        return [] unless workflow_tag.present?
+
+        requests_repo.tagged_requests(result.test_session_id, [QUESTIONNAIRE_PACKAGE_TAG, workflow_tag])
+          .select { |req| req.status == 200 && req.result_id != result.id }
       end
 
       def extract_target_questionnaire(bundle, target_questionnaire_canonical)
@@ -233,6 +245,13 @@ module DaVinciDTRTestKit
 
       def questionnaire_template_from_fixture
         fixture = FixtureLoader.instance[test.config.options[:nq_questionnaire_template_fixture]]
+        if fixture.is_a?(Array)
+          return matching_questionnaire_template(
+            questionnaires_from_template_fixture(fixture),
+            "No $next-question template Questionnaire matches #{questionnaire_canonical_url(request_questionnaire)}."
+          )
+        end
+
         unless fixture.is_a?(FHIR::Questionnaire)
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
             'dtr $next-question response template fixture',
@@ -261,7 +280,11 @@ module DaVinciDTRTestKit
       def parse_questionnaire_response_input_template(value, title)
         parsed_json = JSON.parse(value)
         if parsed_json.is_a?(Array)
-          matching_questionnaire_template(questionnaires_from_template_value(value), title)
+          matching_questionnaire_template(
+            questionnaires_from_template_value(value),
+            'Invalid input response template for $next-question: ' \
+            "No Questionnaire in input '#{title}' matches #{questionnaire_canonical_url(request_questionnaire)}."
+          )
         else
           parse_single_questionnaire_template(value, title)
         end
@@ -281,14 +304,34 @@ module DaVinciDTRTestKit
         operation_outcome('error', 'invalid', e.message)
       end
 
-      def matching_questionnaire_template(questionnaires, title)
-        matching = questionnaires.find { |questionnaire| questionnaire_template_matches_request?(questionnaire) }
-        return matching if matching.present?
+      # From a list of template Questionnaires (a JSON array input or fixture), the one that matches the
+      # requested Questionnaire's url and version. A request without a version uses a template without a
+      # version if there is one; otherwise it can't choose between several versions of the same url, so
+      # that is reported rather than one being picked.
+      def matching_questionnaire_template(questionnaires, no_match_message)
+        matching = questionnaires.select { |questionnaire| questionnaire_template_matches_request?(questionnaire) }
+        return operation_outcome('error', 'invalid', no_match_message) if matching.empty?
+        return matching.first if request_questionnaire.version.present?
 
+        unversioned_or_only_template(matching)
+      end
+
+      # For a request without a version: the template without a version if there is one, the only
+      # template if there is one, and otherwise an OperationOutcome.
+      def unversioned_or_only_template(matching)
+        unversioned = matching.find { |questionnaire| questionnaire.version.blank? }
+        return unversioned if unversioned.present?
+        return ambiguous_version_outcome(matching) if matching.map(&:version).uniq.many?
+
+        matching.first
+      end
+
+      def ambiguous_version_outcome(matching)
         operation_outcome('error', 'invalid',
-                          'Invalid input response template for $next-question: ' \
-                          "No Questionnaire in input '#{title}' matches " \
-                          "#{questionnaire_canonical_url(request_questionnaire)}.")
+                          "The contained Questionnaire #{request_questionnaire.url} has no version, and the " \
+                          '$next-question templates have more than one version of it ' \
+                          "(#{matching.map(&:version).join(', ')}). The contained " \
+                          'Questionnaire must have the version of the Questionnaire Inferno returned.')
       end
 
       # test.config.options input references are stored as input names; testers only see the

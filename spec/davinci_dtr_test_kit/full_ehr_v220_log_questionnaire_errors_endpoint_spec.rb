@@ -65,6 +65,26 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220LogQuestionnaireErrorsEn
     post(server_endpoint, body, 'CONTENT_TYPE' => 'application/fhir+json')
   end
 
+  context 'when the waiting test sets a sub-workflow tag' do
+    let(:sub_workflow_wait_test) do
+      Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+        id :dtr_full_ehr_v220_log_questionnaire_errors_endpoint_spec_sub_workflow_test
+        config options: { dtr_workflow_tag: 'custom_workflow', dtr_sub_workflow_tag: 'custom_step' }
+      end
+    end
+
+    it 'adds the sub-workflow tag, so the request can be told apart from those of other waits' do
+      run(sub_workflow_wait_test, client_id:)
+      authorize
+      post_log_errors(log_errors_parameters)
+
+      tagged = requests_repo.tagged_requests(test_session.id,
+                                             [DaVinciDTRTestKit::CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG,
+                                              'custom_workflow', 'custom_step'])
+      expect(tagged.length).to eq(1)
+    end
+  end
+
   context 'when a session is waiting for the request' do
     before { run(wait_test, client_id:) }
 
@@ -100,6 +120,15 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220LogQuestionnaireErrorsEn
       expect(tagged.length).to eq(1)
       expect(tagged.first.status).to eq(204)
       expect(requests_repo.find_full_request(tagged.first.id).request_body).to eq(log_errors_parameters)
+    end
+
+    it 'does not add a sub-workflow tag when the wait test sets none' do
+      authorize
+      post_log_errors(log_errors_parameters)
+
+      tagged = requests_repo.tagged_requests(test_session.id, [DaVinciDTRTestKit::CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG])
+      expect(tagged.first.tags).to contain_exactly(DaVinciDTRTestKit::CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG,
+                                                   'custom_workflow')
     end
 
     it 'leaves the session waiting for further requests' do
