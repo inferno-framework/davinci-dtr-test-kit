@@ -59,7 +59,8 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
       id :dtr_full_ehr_v220_qp_endpoint_spec_adaptive_fixture_test
       config options: {
-        qp_response_template_fixture: File.join('dinner_adaptive', 'parameters_questionnaire_dinner_order_adaptive.json'),
+        qp_response_template_fixture: File.join('dinner_adaptive',
+                                                'parameters_questionnaire_dinner_order_adaptive.json'),
         dtr_workflow_tag: nil
       }
     end
@@ -176,7 +177,7 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
       form = JSON.parse(last_response.body)['parameter'].flat_map { |p| p.dig('resource', 'entry') || [] }
         .map { |entry| entry['resource'] }.find { |r| r['resourceType'] == 'Questionnaire' }
       adaptive = form['extension'].find { |e| e['url'].end_with?('sdc-questionnaire-questionnaireAdaptive') }
-      expect(adaptive).not_to have_key('valueBoolean')
+      expect(adaptive).to_not have_key('valueBoolean')
       expect(adaptive['valueUrl']).to end_with("/custom/#{suite_id}/fhir")
     end
 

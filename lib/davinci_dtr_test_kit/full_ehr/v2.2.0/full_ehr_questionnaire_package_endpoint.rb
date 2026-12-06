@@ -12,6 +12,9 @@ module DaVinciDTRTestKit
       include DaVinciDTRTestKit::FhirpathUtils
       include DaVinciDTRTestKit::ResponseSelectionUtils
 
+      ADAPTIVE_EXTENSION =
+        'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive'.freeze
+
       def test_run_identifier
         return request.params[:session_path] if request.params[:session_path].present?
 
@@ -100,8 +103,7 @@ module DaVinciDTRTestKit
             end
           )
         )
-        result.parameter.each { |param| strip_inferno_extensions(param) } if result.is_a?(FHIR::Parameters)
-        point_adaptive_forms_here(result) if template_from_fixture? && result.is_a?(FHIR::Parameters)
+        finish_package(result) if result.is_a?(FHIR::Parameters)
         result
       rescue FhirpathServiceError => e
         raise if template_from_fixture?
@@ -109,18 +111,30 @@ module DaVinciDTRTestKit
         operation_outcome('error', 'invalid', e.message)
       end
 
-      ADAPTIVE_EXTENSION = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive'
+      def finish_package(parameters)
+        parameters.parameter.each { |param| strip_inferno_extensions(param) }
+        point_adaptive_forms_here(parameters) if template_from_fixture?
+      end
 
-      # DTR 2.2.0's adaptive form names the server that asks its next questions (its questionnaireAdaptive is a url, where SDC
-      # also allows true). The kit's own fixtures say true; the server is this one, where the client asked for the package.
+      # DTR 2.2.0's adaptive form names the server that asks its next questions: its questionnaireAdaptive is a url,
+      # where SDC also allows true. The kit's own fixtures say true; the server is this one, where the client asked
+      # for the package.
       def point_adaptive_forms_here(parameters)
-        parameters.parameter.map(&:resource).grep(FHIR::Bundle).flat_map(&:entry).map(&:resource)
-          .grep(FHIR::Questionnaire).flat_map(&:extension).each do |extension|
-          next unless extension.url == ADAPTIVE_EXTENSION && extension.valueBoolean == true
-
+        adaptive_extensions(parameters).each do |extension|
           extension.valueBoolean = nil
           extension.valueUrl = request_fhir_base_url
         end
+      end
+
+      def adaptive_extensions(parameters)
+        packaged_questionnaires(parameters).flat_map(&:extension).select do |extension|
+          extension.url == ADAPTIVE_EXTENSION && extension.valueBoolean == true
+        end
+      end
+
+      def packaged_questionnaires(parameters)
+        parameters.parameter.map(&:resource).grep(FHIR::Bundle).flat_map(&:entry).map(&:resource)
+          .grep(FHIR::Questionnaire)
       end
 
       def request_fhir_base_url
