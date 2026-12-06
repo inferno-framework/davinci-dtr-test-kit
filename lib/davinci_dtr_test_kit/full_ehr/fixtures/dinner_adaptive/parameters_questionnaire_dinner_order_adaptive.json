@@ -13,6 +13,7 @@
               "resourceType": "Questionnaire",
               "id": "DinnerOrderAdaptive",
               "url": "urn:inferno:dtr-test-kit:dinner-order-adaptive",
+              "version": "1.0.0",
               "meta": {
                 "profile": [
                   "http://hl7.org/fhir/StructureDefinition/cqf-questionnaire",
@@ -26,7 +27,7 @@
                 },
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/cqf-library",
-                  "valueCanonical": "https://madie.cms.gov/Library/DTRTest"
+                  "valueCanonical": "https://madie.cms.gov/Library/DTRTest|0.3.000"
                 }
               ],
               "name": "DinnerOrderAdaptive",
@@ -129,7 +130,7 @@
                   }
                 }
               ],
-              "questionnaire": "urn:inferno:dtr-test-kit:dinner-order-adaptive",
+              "questionnaire": "urn:inferno:dtr-test-kit:dinner-order-adaptive|1.0.0",
               "status": "in-progress",
               "subject": {
                 "display": "The patient the request names"

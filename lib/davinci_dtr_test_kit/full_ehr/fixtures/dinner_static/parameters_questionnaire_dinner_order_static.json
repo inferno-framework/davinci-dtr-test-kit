@@ -13,6 +13,7 @@
               "resourceType": "Questionnaire",
               "id": "DinnerOrderStatic",
               "url": "urn:inferno:dtr-test-kit:dinner-order-static",
+              "version": "1.0.0",
               "meta": {
                 "profile": [
                   "http://hl7.org/fhir/StructureDefinition/cqf-questionnaire",
@@ -22,7 +23,7 @@
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/cqf-library",
-                  "valueCanonical": "https://madie.cms.gov/Library/DTRTest"
+                  "valueCanonical": "https://madie.cms.gov/Library/DTRTest|0.3.000"
                 }
               ],
               "name": "DinnerOrderStatic",
@@ -314,7 +315,7 @@
                   }
                 }
               ],
-              "questionnaire": "urn:inferno:dtr-test-kit:dinner-order-static",
+              "questionnaire": "urn:inferno:dtr-test-kit:dinner-order-static|1.0.0",
               "status": "in-progress",
               "subject": {
                 "display": "The patient the request names"
