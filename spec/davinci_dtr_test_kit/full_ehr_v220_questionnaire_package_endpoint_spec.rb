@@ -1151,6 +1151,46 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         expect(expired_end).to eq(first_end)
       end
 
+      it 'does not count a package another workflow returned as the last retrieval' do
+        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
+                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
+                              request_body: nil, created_at: Time.now - 600,
+                              response_body: { resourceType: 'Parameters',
+                                               parameter: [{ name: 'packagebundle',
+                                                             resource: { resourceType: 'Bundle',
+                                                                         type: 'collection' } }] }.to_json,
+                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume'])
+        run(expiring_wait_test, client_id:)
+        post_qp(with_changedsince: true)
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'keeps an effectivePeriod start the template already gives a marked Questionnaire' do
+        started_input_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_started_input_test
+          input :qp_response_template, optional: true
+          config options: { qp_response_template_input: 'qp_response_template', dtr_workflow_tag: 'started_input' }
+        end
+        marked = FHIR::Questionnaire.new(
+          url: expiring_url, version: '1.0.0', status: 'draft', effectivePeriod: { start: '2026-01-01' },
+          extension: [FHIR::Extension.new(
+            url: DaVinciDTRTestKit::InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL, valueBoolean: true
+          )]
+        )
+        template = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
+                                                      resource: FHIR::Bundle.new(type: 'collection',
+                                                                                 entry: [{ resource: marked }]) }])
+
+        run(started_input_test, client_id:, qp_response_template: template.to_json)
+        post_qp(with_changedsince: false)
+        post_qp(with_changedsince: false)
+
+        period = returned_questionnaires.first['effectivePeriod']
+        expect(period['start']).to eq('2026-01-01')
+        expect(period['end']).to be_present
+      end
+
       it 'expires a Questionnaire marked in a tester-provided template, once a package was returned' do
         marked_input_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
           id :dtr_full_ehr_v220_qp_endpoint_spec_marked_input_test

@@ -10,7 +10,8 @@ module DaVinciDTRTestKit
   EHR_AUTHORIZE_TAG = 'dtr_smart_app_ehr_authorize'.freeze
   SUPPORTED_PAYER_TAG = 'light_ehr_supported_payer_endpoint'.freeze
   # Added to the requests of each of the two waits in the Resume a Questionnaire and Resume an Expired
-  # Questionnaire groups (dtr_sub_workflow_tag), by all of the simulated payer's DTR operation endpoints.
+  # Questionnaire groups (dtr_sub_workflow_tag), by the simulated payer's $questionnaire-package,
+  # $next-question and $log-questionnaire-errors endpoints.
   RESUME_BEFORE_PAUSE_TAG = 'resume_before_pause'.freeze
   RESUME_AFTER_PAUSE_TAG = 'resume_after_pause'.freeze
 end

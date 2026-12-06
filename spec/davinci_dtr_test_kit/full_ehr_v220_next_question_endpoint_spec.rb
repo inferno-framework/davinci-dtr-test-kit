@@ -735,7 +735,8 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
 
           expect(last_response.status).to eq(400)
           expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
-            .to start_with("The contained Questionnaire #{expiring_url} has no version, and Inferno has more than one")
+            .to start_with("The contained Questionnaire #{expiring_url} has no version, and the $next-question " \
+                           'templates have more than one')
         end
 
         it 'uses the template without a version for a request without one, when the array also has a versioned one' do
@@ -759,8 +760,9 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
 
           expect(last_response.status).to eq(400)
           expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
-            .to eq("The contained Questionnaire #{expiring_url} has no version, and Inferno has more than one " \
-                   'version of it (1.0.0, 2.0.0). The contained Questionnaire must have the version of the ' \
+            .to eq("The contained Questionnaire #{expiring_url} has no version, and the $next-question templates " \
+                   'have more than one version of it (1.0.0, 2.0.0). The contained Questionnaire must have the ' \
+                   'version of the ' \
                    'Questionnaire Inferno returned.')
         end
       end

@@ -224,7 +224,9 @@ A Questionnaire in a package bundle, or contained in a QuestionnaireResponse in 
 bundle, with an `expired-since-last-retrieval` extension (`valueBoolean` `true`) gets an
 `effectivePeriod.end` set to halfway between Inferno's latest package response in the group and
 the current request, so the client sees that it has expired since it was last retrieved. Once
-Inferno has returned the Questionnaire as expired, later responses keep that end time.
+Inferno has returned the Questionnaire as expired, later responses keep that end time. Before
+Inferno has returned any package in the group, there is no earlier retrieval, so the Questionnaire
+is returned without an end time.
 Inferno's own templates use this only in the response to a `changedsince` request in group 2.5.
 
 ### Dynamic Tokens

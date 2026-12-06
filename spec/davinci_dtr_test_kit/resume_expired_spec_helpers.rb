@@ -65,10 +65,12 @@ module ResumeExpiredSpecHelpers
                       created_at:, requested:)
   end
 
-  def create_nq_request(wait_tag, version, answers = {}, created_at: resumed_at + 60, completed: false)
+  # `status` is the status of the QuestionnaireResponse the client sends.
+  def create_nq_request(wait_tag, version, answers = {}, created_at: resumed_at + 60, completed: false,
+                        status: 'in-progress')
     items = answers.map { |link_id, value| { linkId: link_id, answer: [{ valueString: value }] } }
     contained = [expiring_questionnaire(version).merge(id: 'contained')]
-    questionnaire_response = { resourceType: 'QuestionnaireResponse', status: 'in-progress', contained:,
+    questionnaire_response = { resourceType: 'QuestionnaireResponse', status:, contained:,
                                questionnaire: '#contained', item: items }
     create_tagged_request(
       '$next-question', [DaVinciDTRTestKit::CLIENT_NEXT_TAG, wait_tag],
