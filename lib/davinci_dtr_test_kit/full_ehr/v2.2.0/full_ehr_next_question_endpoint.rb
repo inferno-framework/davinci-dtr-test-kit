@@ -328,8 +328,9 @@ module DaVinciDTRTestKit
 
       def ambiguous_version_outcome(matching)
         operation_outcome('error', 'invalid',
-                          "The contained Questionnaire #{request_questionnaire.url} has no version, and Inferno " \
-                          "has more than one version of it (#{matching.map(&:version).join(', ')}). The contained " \
+                          "The contained Questionnaire #{request_questionnaire.url} has no version, and the " \
+                          '$next-question templates have more than one version of it ' \
+                          "(#{matching.map(&:version).join(', ')}). The contained " \
                           'Questionnaire must have the version of the Questionnaire Inferno returned.')
       end
 

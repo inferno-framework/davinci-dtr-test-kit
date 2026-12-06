@@ -17,8 +17,9 @@ module DaVinciDTRTestKit
 
       During this test, Inferno verifies that after it returned the saved Questionnaire as expired,
       the client made no $next-question request to continue a QuestionnaireResponse for that
-      Questionnaire, either for the expired version or without a version. The test is skipped if Inferno
-      never returned the Questionnaire as expired.
+      Questionnaire, either for the expired version or without a version. A request that sends the
+      QuestionnaireResponse with the status `stopped` doesn't count. The test is skipped if Inferno never
+      returned the Questionnaire as expired.
     )
 
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-123'
@@ -30,6 +31,8 @@ module DaVinciDTRTestKit
       requests.each do |request|
         canonical = request_questionnaire_canonical(request)
         next unless expired_canonical?(canonical) && request_time(request) > first_expiry_time
+        # Sending the QuestionnaireResponse as stopped is what spec-123 asks for, not continuing it.
+        next if request_questionnaire_response(request)&.status == 'stopped'
 
         add_request_message('error', continued_message(canonical), requests_tab_index(request, requests))
       end

@@ -54,6 +54,13 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireNotContinued
     expect(continued['version']).to eq('1')
   end
 
+  it 'does not count a request for version 1 that sends the QuestionnaireResponse as stopped' do
+    create_expiring_response
+    create_nq_request(after_pause, '1', { 'question-1' => 'first' }, status: 'stopped')
+
+    expect(run(described_class).result).to eq('pass')
+  end
+
   it 'ignores a $next-question request whose QuestionnaireResponse has no contained Questionnaire' do
     create_expiring_response
     create_tagged_request(
