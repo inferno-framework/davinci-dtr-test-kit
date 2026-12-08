@@ -1,0 +1,149 @@
+{
+  "resourceType": "Parameters",
+  "parameter": [
+    {
+      "name": "packagebundle",
+      "resource": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "urn:uuid:0d1b8a4e-6f2c-4b7e-9c35-2a8e5f1d7b64",
+            "resource": {
+              "resourceType": "Questionnaire",
+              "id": "inferno-standard-questionnaire",
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">A minimal standard questionnaire for demonstrating pre-population, candidate answers, calculated answers, validation, and re-evaluation of form logic as answers change.</div>"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-launchContext",
+                  "extension": [
+                    {
+                      "url": "name",
+                      "valueCoding": {
+                        "system": "http://hl7.org/fhir/uv/sdc/CodeSystem/launchContext",
+                        "code": "patient"
+                      }
+                    },
+                    {
+                      "url": "type",
+                      "valueCode": "Patient"
+                    }
+                  ]
+                }
+              ],
+              "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-standard-questionnaire",
+              "name": "InfernoStandardQuestionnaire",
+              "title": "Inferno Standard Questionnaire",
+              "status": "draft",
+              "subjectType": [
+                "Patient"
+              ],
+              "date": "2026-11-24",
+              "publisher": "Inferno",
+              "item": [
+                {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+                      "valueExpression": {
+                        "language": "text/fhirpath",
+                        "expression": "%patient.name.first().family"
+                      }
+                    }
+                  ],
+                  "linkId": "last-name",
+                  "text": "Last Name (pre-populated)",
+                  "type": "string",
+                  "required": true
+                },
+                {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-candidateExpression",
+                      "valueExpression": {
+                        "language": "text/fhirpath",
+                        "expression": "%patient.name.given"
+                      }
+                    }
+                  ],
+                  "linkId": "first-name",
+                  "text": "First Name (choose from candidates)",
+                  "type": "open-choice",
+                  "required": true
+                },
+                {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+                      "valueExpression": {
+                        "language": "text/fhirpath",
+                        "expression": "%resource.item.where(linkId = 'first-name').answer.value.first() & ' ' & %resource.item.where(linkId = 'last-name').answer.value.first()"
+                      }
+                    }
+                  ],
+                  "linkId": "full-name",
+                  "text": "Full Name (calculated)",
+                  "type": "string",
+                  "readOnly": true
+                },
+                {
+                  "linkId": "add-comment",
+                  "text": "Add a Comment?",
+                  "type": "boolean"
+                },
+                {
+                  "linkId": "comment",
+                  "text": "Comment (required when enabled)",
+                  "type": "string",
+                  "required": true,
+                  "enableWhen": [
+                    {
+                      "question": "add-comment",
+                      "operator": "=",
+                      "answerBoolean": true
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "urn:uuid:5c7e2f91-3a4d-4e8b-b1f6-9d0a6c3e8f27",
+            "resource": {
+              "resourceType": "QuestionnaireResponse",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage",
+                  "valueReference": {
+                    "reference": "Coverage/{{parameter.where(name = 'coverage').resource.id}}"
+                  }
+                },
+                {
+                  "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/intendedUse",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/davinci-crd/CodeSystem/coverage-information-codes",
+                        "code": "withorder",
+                        "display": "Include with order"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "questionnaire": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-standard-questionnaire",
+              "status": "in-progress",
+              "subject": {
+                "reference": "{{parameter.where(name = 'coverage').resource.beneficiary.reference}}"
+              },
+              "authored": "{{now()}}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
