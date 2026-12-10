@@ -118,6 +118,29 @@ confirmation and is not counted toward Must Support coverage. Instead
 3. A second dialog asks testers to attest that the logged OperationOutcome
    contains no PHI.
 
+In its "No Steady State Handling" group, Inferno returns a two-stage adaptive
+Questionnaire whose logic uses FHIRPath only, so no CQL Libraries are needed. The
+first `$next-question` response returns three read-only calculated items, Final
+Value, Middle Value, and Starting Value. Each is calculated from the item listed after
+it and enabled only once that item has a value, so the client must iterate to reach
+the steady state of 1, 2, and 3. The next `$next-question` response adds Value A and
+Value B, two required, read-only items each calculated as the other plus one, so their
+values keep growing and never settle. The client must treat the Questionnaire as
+erroneous, end automatic population, report the error using
+`$log-questionnaire-errors`, and inform the user and prohibit them from completing the
+form.
+
+This Questionnaire is also never completed, so the group has no rendering
+confirmation and is not counted toward Must Support coverage. Instead
+1. The "User Action Required" dialog asks testers to check the calculated values of
+   the first set of questions, continue the form, and then attest, true or false,
+   that the DTR client stopped automatically populating the Questionnaire, notified
+   the user of an issue with the Questionnaire, and prevented further completion of
+   the form. Attesting false fails that test and Inferno still evaluates the rest.
+2. Inferno checks the `$questionnaire-package`, `$next-question` and
+   `$log-questionnaire-errors` requests, and that a `$next-question` request
+   included the steady state of the first set of questions.
+
 ## Tester-provided Questionnaire Tests Execution
 
 DTR requires support for all Questionnaire features marked as must support within
