@@ -9,6 +9,7 @@ require_relative 'full_ehr_value_set_expand_endpoint'
 require_relative 'full_ehr_log_questionnaire_errors_endpoint'
 require_relative '../dtr_full_ehr_options'
 require_relative 'cql_error/dtr_full_ehr_workflow_cql_error_group'
+require_relative 'cql_prepopulation_error/dtr_full_ehr_workflow_cql_prepopulation_error_group'
 require_relative 'must_support/dtr_additional_questionnaires_interaction_group'
 require_relative 'must_support/dtr_questionnaire_base_must_support_test'
 require_relative 'must_support/dtr_questionnaire_adaptive_must_support_test'
@@ -157,11 +158,12 @@ module DaVinciDTRTestKit
       title 'Error Handling'
       description %(
         These groups check how the DTR client handles problems with the Questionnaires it
-        retrieves. The Questionnaires here are not expected to be completed, so they are not
+        retrieves. The Questionnaires here are designed to trigger errors, so they are not
         counted toward Must Support coverage.
       )
 
       group from: :dtr_full_ehr_v220_workflow_cql_error
+      group from: :dtr_full_ehr_v220_workflow_cql_prepopulation_error
     end
 
     group from: :dtr_client_payer_auth_smart,

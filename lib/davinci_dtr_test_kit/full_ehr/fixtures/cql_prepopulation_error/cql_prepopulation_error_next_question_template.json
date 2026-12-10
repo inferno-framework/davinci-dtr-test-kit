@@ -1,0 +1,49 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "CQLPrepopulationErrorAdaptive",
+  "text": {
+    "status": "generated",
+    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">An adaptive questionnaire for demonstrating that a client recognizes malformed CQL used only for pre-population, reports the error with $log-questionnaire-errors, warns the user that pre-population failed, and lets the user answer the question manually and complete the form.</div>"
+  },
+  "extension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+      "valueUrl": "urn:inferno:dtr:simulated-payer-fhir-base"
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {
+        "system": "http://hl7.org/fhir/version-algorithm",
+        "code": "semver"
+      }
+    }
+  ],
+  "url": "urn:inferno:dtr-test-kit:cql-prepopulation-error-adaptive",
+  "version": "1.0.0",
+  "name": "InfernoCQLPrepopulationErrorAdaptiveQuestionnaire",
+  "title": "Inferno CQL Pre-population Error Questionnaire (Adaptive)",
+  "status": "draft",
+  "subjectType": [
+    "Patient"
+  ],
+  "date": "2026-12-10",
+  "publisher": "Inferno",
+  "item": [
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+          "valueExpression": {
+            "description": "Deliberately malformed CQL: an unclosed parenthesis and a dangling + operator. It is used only to pre-populate this question, so clients must not run it, must report the error, and must let the user answer the question manually.",
+            "language": "text/cql",
+            "expression": "First(Patient.name.family +"
+          }
+        }
+      ],
+      "linkId": "prepopulation-error-last-name",
+      "text": "Patient Last Name",
+      "type": "string",
+      "required": true
+    }
+  ]
+}

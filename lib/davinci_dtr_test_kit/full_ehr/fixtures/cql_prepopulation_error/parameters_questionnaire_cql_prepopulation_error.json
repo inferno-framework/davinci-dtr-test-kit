@@ -1,0 +1,75 @@
+{
+  "resourceType": "Parameters",
+  "parameter": [
+    {
+      "name": "packagebundle",
+      "resource": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+          {
+            "fullUrl": "urn:uuid:6a1e4c2b-8f3d-4b7a-a925-0d7e3f6c1b48",
+            "resource": {
+              "resourceType": "Questionnaire",
+              "extension": [
+                {
+                  "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-use-next-question-questionnaire-template",
+                  "valueCanonical": "urn:inferno:dtr-test-kit:cql-prepopulation-error-adaptive"
+                }
+              ]
+            }
+          },
+          {
+            "fullUrl": "urn:uuid:c4b9e7d1-2a6f-4e83-9b0c-57f1d8a3e260",
+            "resource": {
+              "resourceType": "QuestionnaireResponse",
+              "contained": [
+                {
+                  "resourceType": "Questionnaire",
+                  "id": "CQLPrepopulationErrorAdaptive",
+                  "extension": [
+                    {
+                      "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-use-next-question-questionnaire-template",
+                      "valueCanonical": "urn:inferno:dtr-test-kit:cql-prepopulation-error-adaptive"
+                    }
+                  ],
+                  "derivedFrom": [
+                    "urn:inferno:dtr-test-kit:cql-prepopulation-error-adaptive|1.0.0"
+                  ]
+                }
+              ],
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage",
+                  "valueReference": {
+                    "reference": "Coverage/{{parameter.where(name = 'coverage').resource.id}}",
+                    "type": "Coverage"
+                  }
+                },
+                {
+                  "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/intendedUse",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/us/davinci-crd/CodeSystem/coverage-information-codes",
+                        "code": "withorder",
+                        "display": "Include with order"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "questionnaire": "#CQLPrepopulationErrorAdaptive",
+              "status": "in-progress",
+              "subject": {
+                "reference": "{{parameter.where(name = 'coverage').resource.beneficiary.reference}}",
+                "type": "Patient"
+              },
+              "authored": "{{now()}}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
