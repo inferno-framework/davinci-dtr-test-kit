@@ -9,6 +9,7 @@ require_relative 'full_ehr_value_set_expand_endpoint'
 require_relative 'full_ehr_log_questionnaire_errors_endpoint'
 require_relative '../dtr_full_ehr_options'
 require_relative 'cql_error/dtr_full_ehr_workflow_cql_error_group'
+require_relative 'no_steady_state/dtr_full_ehr_workflow_no_steady_state_group'
 require_relative 'must_support/dtr_additional_questionnaires_interaction_group'
 require_relative 'must_support/dtr_questionnaire_base_must_support_test'
 require_relative 'must_support/dtr_questionnaire_adaptive_must_support_test'
@@ -162,6 +163,7 @@ module DaVinciDTRTestKit
       )
 
       group from: :dtr_full_ehr_v220_workflow_cql_error
+      group from: :dtr_full_ehr_v220_workflow_no_steady_state
     end
 
     group from: :dtr_client_payer_auth_smart,
