@@ -37,6 +37,44 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRQuestionnaireResponseCorrectnessTest
       expect(result.result_message).to include("Couldn't find Questionnaire")
     end
 
+    context 'when the QuestionnaireResponse names a version-specific canonical (url|version)' do
+      def with_version(json, version)
+        hash = JSON.parse(json)
+        stack = [hash]
+        until stack.empty?
+          node = stack.pop
+          if node.is_a?(Hash)
+            node['version'] = version if node['resourceType'] == 'Questionnaire'
+            stack.concat(node.values)
+          elsif node.is_a?(Array)
+            stack.concat(node)
+          end
+        end
+        hash.to_json
+      end
+
+      let(:versioned_package) { with_version(custom_questionnaire_package_response, '1.0.0') }
+
+      def qr_naming(version)
+        qr = JSON.parse(questionnaire_response)
+        qr['questionnaire'] = "#{qr['questionnaire']}|#{version}"
+        qr.to_json
+      end
+
+      it 'finds the Questionnaire whose url and version match' do
+        result = run(runnable, questionnaire_response: qr_naming('1.0.0'),
+                               custom_questionnaire_package_response: versioned_package)
+        expect(result.result).to eq('pass'), result.result_message
+      end
+
+      it 'skips when the package holds a different version' do
+        result = run(runnable, questionnaire_response: qr_naming('2.0.0'),
+                               custom_questionnaire_package_response: versioned_package)
+        expect(result.result).to eq('skip')
+        expect(result.result_message).to include("Couldn't find Questionnaire")
+      end
+    end
+
     it 'fails if a required answer is missing or all QR items do not have an origin.source' do
       result = run(
         runnable, questionnaire_response: bad_questionnaire_response,
