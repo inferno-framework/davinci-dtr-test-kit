@@ -148,6 +148,26 @@ confirmation and is not counted toward Must Support coverage. Instead
 3. A second dialog asks testers to attest that the logged OperationOutcome
    contains no PHI.
 
+In its "CQL Pre-population Error Handling" group, Inferno returns an adaptive
+Questionnaire with one required question, Patient Last Name, whose
+`initialExpression` contains malformed CQL. Because that CQL is only used for
+pre-population, the client must report the error using
+`$log-questionnaire-errors`, warn the user that pre-population failed, and let
+the user answer the question manually and complete the form. The
+Questionnaire is designed to trigger an error, so it is not counted toward
+Must Support coverage.
+1. The "User Action Required" dialog asks testers to attest, true or false,
+   that the DTR client warned the user that pre-population failed for Patient
+   Last Name and that the user was able to answer it manually and complete the
+   form. Attesting false fails that test and Inferno still evaluates the rest.
+2. Inferno checks that the Questionnaire was completed and that Patient Last
+   Name has an answer whose information-origin `source` is `manual`. A missing
+   information-origin extension produces a warning, not a failure.
+3. Inferno checks the `$questionnaire-package`, `$next-question` and
+   `$log-questionnaire-errors` requests.
+4. A second dialog asks testers to attest that the logged OperationOutcome
+   contains no PHI.
+
 ## Tester-provided Questionnaire Tests Execution
 
 DTR requires support for all Questionnaire features marked as must support within
