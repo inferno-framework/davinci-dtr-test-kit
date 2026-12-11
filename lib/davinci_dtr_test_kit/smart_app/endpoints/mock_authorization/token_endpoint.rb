@@ -2,12 +2,15 @@
 
 require_relative '../../../urls'
 require_relative '../mock_authorization'
+require_relative '../launch_inputs'
 
 module DaVinciDTRTestKit
   module MockAuthorization
     AUTHORIZED_PRACTITIONER_ID = 'pra1234' # Must exist on the FHIR_REFERENCE_SERVER (env var)
 
     class TokenEndpoint < Inferno::DSL::SuiteEndpoint
+      include LaunchInputs
+
       def test_run_identifier
         extract_client_id
       end
@@ -23,7 +26,7 @@ module DaVinciDTRTestKit
           response_hash.merge!(id_token: create_id_token(client_id, fhir_user: granted_scopes.include?('fhirUser')))
         end
 
-        fhir_context_input = find_test_input("#{input_group_prefix}_smart_fhir_context")
+        fhir_context_input = find_test_input(launch_input_name(test, :fhir_context))
         begin
           fhir_context = JSON.parse(fhir_context_input)
         rescue StandardError
@@ -31,7 +34,7 @@ module DaVinciDTRTestKit
         end
         response_hash.merge!(fhirContext: fhir_context) if fhir_context
 
-        smart_patient_input = find_test_input("#{input_group_prefix}_smart_patient_id")
+        smart_patient_input = find_test_input(launch_input_name(test, :patient_id))
         response_hash.merge!(patient: smart_patient_input) if smart_patient_input
 
         response.body = response_hash.to_json
@@ -60,16 +63,6 @@ module DaVinciDTRTestKit
           end
 
         jwt_payload['iss'] || jwt_payload['sub'] if jwt_payload.present?
-      end
-
-      def input_group_prefix
-        if test.id.include?('static')
-          'static'
-        elsif test.id.include?('adaptive')
-          'adaptive'
-        else
-          'resp'
-        end
       end
 
       def find_test_input(input_name)

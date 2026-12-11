@@ -18,7 +18,14 @@ module DaVinciDTRTestKit
 
       #{STATIC_QUESTIONNAIRE.map { |el| "- #{el}" }.join("\n")}
     DESCRIPTION
-    config options: { accepts_multiple_requests: true }
+    config options: {
+      accepts_multiple_requests: true,
+      launch_inputs: {
+        patient_id: 'static_smart_patient_id',
+        fhir_context: 'ms_static_smart_fhir_context',
+        ehr_bundle: 'ms_static_ehr_bundle'
+      }
+    }
 
     input :custom_questionnaire_package_response
     input :smart_app_launch,
