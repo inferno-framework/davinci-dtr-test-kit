@@ -375,7 +375,9 @@ module DaVinciDTRTestKit
       questionnaire_bundles = extract_questionnaire_bundles(resource)
       questionnaires = extract_questionnaires_from_bundles(questionnaire_bundles)
 
-      questionnaires.find { |q| q.url == questionnaire_url }
+      # QuestionnaireResponse.questionnaire may be version-specific (url|version); SDC requires it to be.
+      url, version = questionnaire_url.to_s.split('|', 2)
+      questionnaires.find { |q| q.url == url && (version.blank? || q.version == version) }
     end
 
     def extract_libraries_from_bundles(questionnaire_bundles)
