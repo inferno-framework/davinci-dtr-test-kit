@@ -1,10 +1,12 @@
 require_relative '../mock_authorization'
 require_relative '../mock_ehr'
+require_relative '../launch_inputs'
 
 module DaVinciDTRTestKit
   module MockEHR
     class FHIRGetEndpoint < Inferno::DSL::SuiteEndpoint
       include MockEHR
+      include LaunchInputs
 
       def test_run_identifier
         MockAuthorization.extract_client_id_from_bearer_token(request)
@@ -49,23 +51,13 @@ module DaVinciDTRTestKit
       end
 
       def ehr_input_bundle(test, test_result)
-        input_name = "#{input_group_prefix(test)}_ehr_bundle"
+        input_name = launch_input_name(test, :ehr_bundle)
         ehr_bundle_input = JSON.parse(test_result.input_json).find { |input| input['name'] == input_name }
         ehr_bundle_input_value = ehr_bundle_input['value'] if ehr_bundle_input.present?
         ehr_bundle = FHIR.from_contents(ehr_bundle_input_value) if ehr_bundle_input_value.present?
         ehr_bundle if ehr_bundle.is_a?(FHIR::Bundle)
       rescue StandardError
         nil
-      end
-
-      def input_group_prefix(test)
-        if test.id.include?('static')
-          'static'
-        elsif test.id.include?('adaptive')
-          'adaptive'
-        else
-          'resp'
-        end
       end
 
       def find_resource_in_bundle(bundle, fhir_class, id)
