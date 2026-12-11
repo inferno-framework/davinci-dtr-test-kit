@@ -10,7 +10,7 @@ module DaVinciDTRTestKit
       def make_response
         response.status = 201
         response.format = 'application/fhir+json'
-        response['Access-Control-Allow-Origin'] = '*'
+        response.headers['Access-Control-Allow-Origin'] = '*'
         response.body = request.body.string
       end
 

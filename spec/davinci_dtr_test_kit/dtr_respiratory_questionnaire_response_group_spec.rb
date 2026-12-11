@@ -23,6 +23,7 @@ RSpec.describe DaVinciDTRTestKit::DTRRespiratoryQuestionnaireResponseGroup, :req
       header 'Authorization', "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.#{encoded_client_id}"
       post(questionnaire_response_url, '')
       expect(last_response.created?).to be(true)
+      expect(last_response.headers['Access-Control-Allow-Origin']).to eq('*')
 
       result = results_repo.find(result.id)
       expect(result.result).to eq('pass')
