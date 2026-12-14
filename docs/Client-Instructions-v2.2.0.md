@@ -154,8 +154,8 @@ Questionnaire with one required question, Patient Last Name, whose
 pre-population, the client must report the error using
 `$log-questionnaire-errors`, warn the user that pre-population failed, and let
 the user answer the question manually and complete the form. The
-Questionnaire is designed to trigger an error, so it is not counted toward
-Must Support coverage.
+Questionnaire is designed to trigger an error, so neither it nor the
+QuestionnaireResponses sent with it are counted toward Must Support coverage.
 1. The "User Action Required" dialog asks testers to attest, true or false,
    that the DTR client warned the user that pre-population failed for Patient
    Last Name and that the user was able to answer it manually and complete the
@@ -200,6 +200,8 @@ for coverage of all required DTR features. Only interactions performed during th
 execution of a particular group will be considered. This means, e.g., that if you execute
 group "3.1 Additional Questionnaires for Must Support Coverage" twice during a session,
 only the Questionnaires completed during the second execution will be evaluated.
+Requests and responses from the "Error Handling" groups are never considered,
+because their Questionnaires are designed to trigger errors.
 
 In particular, Inferno checks for support for all features marked as must support
 on DTR Questionnaires, including

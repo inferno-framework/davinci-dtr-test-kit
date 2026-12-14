@@ -22,8 +22,9 @@ module DaVinciDTRTestKit
       Inferno checks that the `$questionnaire-package` and `$next-question` exchanges are conformant,
       that the Questionnaire was completed with a manually entered answer to Patient Last Name, and that
       the `$log-questionnaire-errors` request is conformant. The tester attests that the user was warned
-      that pre-population failed, and separately that no PHI was logged. The Questionnaire is not counted
-      toward Must Support coverage because it is designed to trigger an error.
+      that pre-population failed, and separately that no PHI was logged. The Questionnaire and the
+      QuestionnaireResponses sent with it are not counted toward Must Support coverage because the
+      Questionnaire is designed to trigger an error.
     DESCRIPTION
     run_as_group
 
