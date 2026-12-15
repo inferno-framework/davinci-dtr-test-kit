@@ -1,7 +1,7 @@
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnaireResponseBaseMustSupportTest do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
-  let(:tags) { [DaVinciDTRTestKit::CLIENT_NEXT_TAG] }
+  let(:tags) { [DaVinciDTRTestKit::CLIENT_QUESTIONNAIRE_MUST_SUPPORT, DaVinciDTRTestKit::CLIENT_NEXT_TAG] }
 
   let(:signature_url) { 'http://hl7.org/fhir/StructureDefinition/questionnaireresponse-signature' }
   let(:dtr_extension_base) { 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition' }
@@ -137,6 +137,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnaireResponseBaseMustSup
   it 'ignores requests that are not tagged as $next-question requests' do
     create_nq_request(bare_body(questionnaire_response_hash(conformant_items)),
                       request_tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG])
+
+    result = run(described_class)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message).to include('Requests must be made')
+  end
+
+  it 'ignores $next-question requests from groups excluded from must support, such as Error Handling' do
+    create_nq_request(bare_body(questionnaire_response_hash(conformant_items)),
+                      request_tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'cql_prepopulation_error'])
 
     result = run(described_class)
 

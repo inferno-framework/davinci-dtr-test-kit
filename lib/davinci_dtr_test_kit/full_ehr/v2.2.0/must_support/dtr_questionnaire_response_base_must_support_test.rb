@@ -27,8 +27,9 @@ module DaVinciDTRTestKit
       - `source` must be observed, even though the profile does not flag it as must support.
 
       Inferno only sees the QuestionnaireResponses that the client sends in $next-question
-      requests, so this analysis covers adaptive Questionnaires only. Every $next-question request
-      contributes: an element populated in any of them counts as demonstrated.
+      requests, so this analysis covers adaptive Questionnaires only. An element populated in any
+      of those requests counts as demonstrated, except in requests sent during the Error Handling
+      scenarios, which are not included because their Questionnaires are designed to trigger errors.
       QuestionnaireResponses for standard Questionnaires are never sent to Inferno, so their
       display is covered by tester attestation during the interaction tests instead.
 
@@ -36,8 +37,10 @@ module DaVinciDTRTestKit
       - #{MUST_SUPPORT_METADATA.must_support_strings.join("\n      - ")}
     )
 
+    # The must support tag leaves out requests from groups that set
+    # dtr_exclude_from_questionnaire_must_support, such as the Error Handling scenarios.
     def target_tags
-      [CLIENT_NEXT_TAG]
+      [CLIENT_QUESTIONNAIRE_MUST_SUPPORT, CLIENT_NEXT_TAG]
     end
 
     run do

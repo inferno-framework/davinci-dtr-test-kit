@@ -13,14 +13,14 @@ module DaVinciDTRTestKit
     description %(
       This test confirms that all must support elements added in the
       [DTR Questionnaire for adaptive form](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-questionnaire-adapt.html)
-      ave been observed across all completed adaptive Questionnaires during previous tests.
+      have been observed across all completed adaptive Questionnaires during previous tests.
       This does not include must support elements flagged within the
       [DTR Base Questionnaire](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-base-questionnaire.html)
       profile. Note that adaptive Questionnaires from test scenarios where the Questionnaire
       was not completed, e.g., due to errors within referenced CQL, are not included in this
       analysis. During execution of those previous tests, testers attested to the correct
       display of, interaction with, and population of the Questionnaires as controlled by
-      the elements aand extensions present in those Questionnaires.
+      the elements and extensions present in those Questionnaires.
 
       This includes the following elements:
       - #{MUST_SUPPORT_METADATA.must_support_strings.join("\n      - ")}
