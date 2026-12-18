@@ -53,10 +53,18 @@ is appropriate. [Tokens](#dynamic-tokens) are not instantiated within
 the OperationOutcome.
 
 When a request includes the `changedsince` parameter, Inferno doesn't use a Parameters
-template. Inferno's Questionnaires don't change during a session, so it responds that
-nothing has changed: a Parameters resource with only an informational 'outcome'. Groups
-that return only one package, such as 2.1 and 2.2, return an error for any later
+template. Except in group 2.5 (below), Inferno's Questionnaires don't change during a
+session, so it responds that nothing has changed: a Parameters resource with only an
+informational 'outcome'. Groups that return only one package, such as 2.1 and 2.2, return an error for any later
 request, including one with `changedsince`.
+
+The one change Inferno makes is to expire its Questionnaires, from the step of group
+2.5 where the client resumes a saved QuestionnaireResponse to the end of the group. From
+then on, every Questionnaire Inferno returns has an `effectivePeriod.end` set to the time
+that step started. A request without `changedsince`, with a `changedsince` at or before
+that time, or with one that isn't an `instant`, gets the package built from the template,
+with its Questionnaires expired. A request with a later `changedsince` gets the "nothing
+has changed" response.
 
 ### `Questionnaire/$next-question`
 
@@ -229,3 +237,8 @@ against the `$questionnaire-package` Parameters, so a token written for the Ques
 such as `{{item.where(linkId = 'name').answer.value}}`, will usually have no result and be
 replaced with an empty string. In package-included items, use only tokens that make sense
 for the `$questionnaire-package` request, such as ones that don't depend on the request content.
+
+In `$questionnaire-package` templates, the token `{{inferno-test-run-id}}` is not FHIRPath: Inferno
+replaces it with an id of the current test run. Use it in a Questionnaire's canonical url (and
+anything that refers to it) to give the Questionnaire a new url each time the tester runs the
+group, as group 2.5 does so that a Questionnaire expired in an earlier run doesn't affect the next.

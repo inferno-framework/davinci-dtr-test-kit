@@ -1,3 +1,4 @@
+require 'time'
 require 'udap_security_test_kit'
 require_relative '../endpoints/mock_payer'
 require_relative '../../cross_suite/fhirpath_utils'
@@ -18,6 +19,11 @@ module DaVinciDTRTestKit
       include FullEHRV220SupportingResources
       include DaVinciDTRTestKit::NextQuestionTemplateQuestionnaires
       include DaVinciDTRTestKit::PackageQuestionnaireTemplates
+
+      # {{inferno-test-run-id}} is replaced, before any FHIRPath token, with an id unique to the test
+      # run that is waiting, so that a template can give its Questionnaires a canonical url that is
+      # new each time the tester runs the scenario.
+      TEST_RUN_ID_TOKEN = '{{inferno-test-run-id}}'.freeze
 
       def test_run_identifier
         return request.params[:session_path] if request.params[:session_path].present?
@@ -61,12 +67,26 @@ module DaVinciDTRTestKit
       end
 
       def update_result
-        return unless UDAPSecurityTestKit::MockUDAPServer.request_has_expired_token?(request)
+        if UDAPSecurityTestKit::MockUDAPServer.request_has_expired_token?(request)
+          UDAPSecurityTestKit::MockUDAPServer.update_response_for_expired_token(response, 'Bearer token')
+          return
+        end
 
-        UDAPSecurityTestKit::MockUDAPServer.update_response_for_expired_token(response, 'Bearer token')
+        results_repo.update_result(result.id, 'pass') if continue_after_response?
       end
 
       private
+
+      # A wait test with qp_continue_on_request continues once Inferno has returned a Questionnaire
+      # package. An error response leaves it waiting, so that the client can try again.
+      def continue_after_response?
+        test.config.options[:qp_continue_on_request] && response_body.is_a?(FHIR::Parameters) &&
+          package_bundles(response_body).present?
+      rescue StandardError
+        # Building the response failed. response_body isn't memoized on failure, so make_response
+        # builds it again and returns the error to the client; the wait keeps waiting.
+        false
+      end
 
       # ***********************************************************************
       # Response Body
@@ -101,9 +121,37 @@ module DaVinciDTRTestKit
       # Inferno's Questionnaire packages don't change during a session, so a request that asks for
       # changes since a timestamp gets the IG's "nothing has changed" 200 response. The output
       # Parameters profile requires at least one parameter, so the response carries an informational
-      # outcome rather than no parameters at all.
+      # outcome rather than no parameters at all. The one change Inferno makes is expiring its
+      # Questionnaires (see questionnaire_expiry_time): a request for changes since a time before the
+      # expiry gets the expired Questionnaires.
       def report_unchanged_since?
-        changedsince_parameter.present?
+        changedsince_parameter.present? && !expired_since_requested_time?
+      end
+
+      # A changedsince at or before the expiry asks for changes that include it. One that isn't an
+      # instant can't be compared, so Inferno errs toward returning the expired Questionnaire.
+      def expired_since_requested_time?
+        return false if questionnaire_expiry_time.blank?
+
+        Time.iso8601(changedsince_parameter.valueInstant.to_s) <= Time.iso8601(questionnaire_expiry_time)
+      rescue ArgumentError
+        true
+      end
+
+      # A wait test with qp_expire_questionnaires: true records, when it starts, the time at which every
+      # Questionnaire Inferno returns during that wait expired (output questionnaire_expiry_time). A
+      # later wait with qp_expire_questionnaires: :keep uses the same time, so the Questionnaires stay
+      # expired.
+      def questionnaire_expiry_time
+        return @questionnaire_expiry_time if defined?(@questionnaire_expiry_time)
+
+        @questionnaire_expiry_time =
+          if test.config.options[:qp_expire_questionnaires]
+            Inferno::Repositories::SessionData.new.load(
+              test_session_id: result.test_session_id,
+              name: test.config.output_name(:questionnaire_expiry_time)
+            ).presence
+          end
       end
 
       def changedsince_parameter
@@ -129,7 +177,7 @@ module DaVinciDTRTestKit
 
       def instantiate_template
         # Work on a copy so that expanding placeholders doesn't change the (cached) template.
-        selected = FHIR.from_contents(select_package_parameters.to_json)
+        selected = FHIR.from_contents(replace_test_run_id(select_package_parameters.to_json))
         expand_template_placeholders(selected)
         result = replace_tokens(selected)
         return result unless result.is_a?(FHIR::Parameters)
@@ -183,14 +231,24 @@ module DaVinciDTRTestKit
       end
 
       def clean_up_questionnaire(questionnaire)
+        expire(questionnaire) if questionnaire_expiry_time.present?
         strip_inferno_extensions(questionnaire)
         use_inferno_next_question_url(questionnaire)
         all_questionnaire_items(questionnaire.item).each { |item| strip_inferno_extensions(item) }
       end
 
+      def expire(questionnaire)
+        questionnaire.effectivePeriod ||= FHIR::Period.new
+        questionnaire.effectivePeriod.end = questionnaire_expiry_time
+      end
+
       # ***********************************************************************
       # Replace {{fhirpath}} tokens in template
       # ***********************************************************************
+
+      def replace_test_run_id(template_json)
+        template_json.gsub(TEST_RUN_ID_TOKEN, test_run.id.delete('-')[0, 12])
+      end
 
       def replace_tokens(parameters_resource)
         instantiated_json = replace_tokens_in_string(parameters_resource.to_json, request_parameters)
