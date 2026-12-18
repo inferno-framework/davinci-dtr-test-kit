@@ -182,7 +182,7 @@ module DaVinciDTRTestKit
           raise Inferno::Exceptions::TestSuiteImplementationException.new(
             'dtr supporting resource Bundle fixture',
             "Invalid supporting resource Bundle fixture #{fixture_path}: " \
-            "Expected Bundle, got '#{FixtureLoader.description(fixture)}'."
+            "Expected Bundle, got '#{fixture.resourceType}'."
           )
         end
         fixture

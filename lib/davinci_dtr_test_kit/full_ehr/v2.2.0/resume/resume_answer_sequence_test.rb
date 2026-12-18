@@ -1,11 +1,10 @@
 require_relative '../../../tags'
 require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
-require_relative '../../../cross_suite/v2.2.0/next_question_request_answers'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220ResumeAnswerSequenceTest < Inferno::Test
-    include NextQuestionRequestAnswers
+    include QuestionnaireHelper
     include MultiRequestMessageHelper
 
     # Question linkIds in fixtures/resume/resume_adaptive_next_question_template.json.
@@ -59,8 +58,16 @@ module DaVinciDTRTestKit
     end
 
     def before_pause_errors(requests)
-      saved_part_way_errors(requests, first_question: QUESTION_1, second_question: QUESTION_2,
-                                      second_question_hint: 'and answer question 2 after resuming')
+      errors = []
+      unless requests.any? { |request| answer(request, QUESTION_1).present? }
+        errors << 'Before the QuestionnaireResponse was saved, no $next-question request included an answer ' \
+                  'to question 1, so Inferno never returned question 2.'
+      end
+      if requests.any? { |request| answer(request, QUESTION_2).present? }
+        errors << 'Question 2 was answered before the QuestionnaireResponse was saved. Save it and close DTR ' \
+                  'after question 2 is returned, and answer question 2 after resuming.'
+      end
+      errors
     end
 
     # Requests are numbered as in the Requests tab: the requests before the pause come first.
@@ -93,6 +100,34 @@ module DaVinciDTRTestKit
     # The question 1 answer in the last request before the QuestionnaireResponse was saved.
     def saved_answer(requests)
       requests.filter_map { |request| answer(request, QUESTION_1) }.last
+    end
+
+    def answer(request, link_id)
+      questionnaire_response = request_questionnaire_response(request)
+      return if questionnaire_response.nil?
+
+      items = questionnaire_response.item + nested_questionnaire_response_items(questionnaire_response.item)
+      item = items.find { |candidate| candidate.linkId == link_id }
+      return if item.nil?
+
+      item.answer.filter_map(&:value).first&.to_s.presence
+    end
+
+    def request_questionnaire_response(request)
+      return if request.request_body.blank?
+
+      questionnaire_response_from_next_question_request(FHIR.from_contents(request.request_body))
+    rescue JSON::ParserError
+      nil
+    end
+
+    def completed?(request)
+      return false if request.response_body.blank?
+
+      questionnaire_response_from_next_question_response(FHIR.from_contents(request.response_body))
+        &.status == 'completed'
+    rescue JSON::ParserError
+      false
     end
   end
 end

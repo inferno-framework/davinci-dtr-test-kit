@@ -11,10 +11,32 @@
             "fullUrl": "urn:uuid:79447438-4bed-40a9-bb3e-5113003aa479",
             "resource": {
               "resourceType": "Questionnaire",
-              "extension": [
+              "id": "inferno-expiring-questionnaire",
+              "text": {
+                "status": "generated",
+                "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">A minimal standard questionnaire for demonstrating that a client stops a saved QuestionnaireResponse when its Questionnaire expires.</div>"
+              },
+              "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-expiring-questionnaire-{{inferno-test-run-id}}",
+              "name": "InfernoExpiringQuestionnaire",
+              "title": "Inferno Expiring Questionnaire",
+              "status": "draft",
+              "subjectType": [
+                "Patient"
+              ],
+              "date": "2026-12-17",
+              "publisher": "Inferno",
+              "item": [
                 {
-                  "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-use-next-question-questionnaire-template",
-                  "valueCanonical": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire|1.0.0"
+                  "linkId": "question-1",
+                  "text": "Question 1 (answer before saving)",
+                  "type": "string",
+                  "required": true
+                },
+                {
+                  "linkId": "question-2",
+                  "text": "Question 2 (do not answer: save the form and close DTR)",
+                  "type": "string",
+                  "required": true
                 }
               ]
             }
@@ -23,21 +45,6 @@
             "fullUrl": "urn:uuid:2948d60d-5047-43c9-808a-895a19935231",
             "resource": {
               "resourceType": "QuestionnaireResponse",
-              "contained": [
-                {
-                  "resourceType": "Questionnaire",
-                  "id": "inferno-resume-expired-adaptive-questionnaire-v1",
-                  "extension": [
-                    {
-                      "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-use-next-question-questionnaire-template",
-                      "valueCanonical": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire|1.0.0"
-                    }
-                  ],
-                  "derivedFrom": [
-                    "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire|1.0.0"
-                  ]
-                }
-              ],
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage",
@@ -59,7 +66,7 @@
                   }
                 }
               ],
-              "questionnaire": "#inferno-resume-expired-adaptive-questionnaire-v1",
+              "questionnaire": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-expiring-questionnaire-{{inferno-test-run-id}}",
               "status": "in-progress",
               "subject": {
                 "reference": "{{parameter.where(name = 'coverage').resource.beneficiary.reference}}",

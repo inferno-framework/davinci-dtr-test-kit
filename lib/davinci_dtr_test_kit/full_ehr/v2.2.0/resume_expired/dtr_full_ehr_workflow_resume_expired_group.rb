@@ -1,70 +1,101 @@
 require_relative '../../../tags'
-require_relative '../dtr_full_ehr_abstract_adaptive_group'
-require_relative '../resume/dtr_questionnaire_package_changedsince_test'
-require_relative '../request/dtr_log_questionnaire_errors_request_validation_test'
-require_relative 'resume_expired_saved_part_way_test'
-require_relative 'expired_questionnaire_not_continued_test'
-require_relative 'replacement_questionnaire_completed_test'
-require_relative 'expired_questionnaire_attestation_test'
-require_relative 'expired_questionnaire_reported_test'
+require_relative '../dtr_full_ehr_abstract_standard_group'
+require_relative 'expiring_questionnaire_retrieved_test'
+require_relative 'expired_questionnaire_retrieved_test'
 
 module DaVinciDTRTestKit
-  class DTRFullEHRV220WorkflowResumeExpired < DTRFullEHRV220AbstractAdaptive
+  class DTRFullEHRV220WorkflowResumeExpired < DTRFullEHRV220AbstractStandard
     title 'Resume an Expired Questionnaire'
     id :dtr_full_ehr_v220_workflow_resume_expired
     description <<~DESCRIPTION
-      During this group, the DTR client will demonstrate that when it resumes an in-progress
-      QuestionnaireResponse whose Questionnaire has expired, it stops the in-progress
-      QuestionnaireResponse, tells the user that the previously recorded content has expired, and
-      completes the new version instead, using Inferno's Expiring Questionnaire. It is an adaptive
-      Questionnaire with two versions of the same canonical URL, each with two required questions
-      returned by $next-question one at a time. The tester will
-      1. Retrieve version 1 of the Questionnaire, answer question 1 to get question 2, then save the
-         in-progress QuestionnaireResponse without answering question 2, and close DTR.
-      2. Relaunch DTR from the saved QuestionnaireResponse. When resuming, the client SHALL invoke
-         the $questionnaire-package operation with the `changedsince` timestamp to see if the
-         Questionnaire package has changed since it was last retrieved. Inferno will respond with
-         version 1, with an `effectivePeriod` that ended between its last retrieval and this request,
-         and version 2, which replaces it.
-      3. Stop the expired QuestionnaireResponse, and complete and save version 2.
+      During this group, the DTR client will demonstrate that when it resumes a saved, in-progress
+      QuestionnaireResponse whose Questionnaire has expired, it stops the QuestionnaireResponse and
+      tells the user that the previously recorded content has expired, using Inferno's Expiring
+      Questionnaire, a standard Questionnaire with two required questions. Its canonical url is new
+      each time this group is run, so that an earlier run's expired Questionnaire doesn't affect it.
+      The tester will
+      1. Launch DTR, which requests the Questionnaire package. Inferno returns the Expiring
+         Questionnaire and continues as soon as it has.
+      2. Answer question 1, save the in-progress QuestionnaireResponse without answering question 2,
+         and close DTR.
+      3. Relaunch DTR from the saved QuestionnaireResponse, which requests the current state of the
+         Questionnaire. Inferno expires the Questionnaire when this step starts, returns it with an
+         `effectivePeriod` ending at that time, and continues as soon as it has.
+      4. Check that the client stopped the saved QuestionnaireResponse and told the user that its
+         content has expired.
 
-      Inferno checks the requests made, and the tester attests that the client told the user that
-      the Questionnaire and its recorded content had expired and set the saved QuestionnaireResponse
-      to `stopped`. Optionally, the client also reports the expired Questionnaire to the payer with
-      `$log-questionnaire-errors`.
+      Once Inferno has expired the Questionnaire, it returns it, with no new version to replace it, to
+      any $questionnaire-package request, unless the request's `changedsince` is later than the expiry.
+      This diverges from the IG's recommendation: an expired Questionnaire retrieved without asking
+      for it by its versioned canonical is something the client
+      [SHOULD report as an error](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-124)
+      to the payer. Inferno doesn't require clients to ask for the Questionnaire by canonical and
+      doesn't check for the error report.
+
+      The IG [requires](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-123)
+      clients to act on an `effectivePeriod` that ends prior to the current date. Inferno's ends
+      minutes before the client resumes, on the same day, so the client needs to compare the time
+      and not only the date.
     DESCRIPTION
     run_as_group
 
     config(
       options: {
         dtr_workflow_tag: 'resume_expired',
+        # Inferno sets effectivePeriod only to expire the Questionnaire, so the scenario's
+        # Questionnaires don't count toward the Questionnaire must support tests.
+        dtr_exclude_from_questionnaire_must_support: true,
         qp_response_template_fixture: File.join('resume_expired',
-                                                'parameters_questionnaire_resume_expired_adaptive.json'),
-        nq_questionnaire_template_fixture: File.join('resume_expired',
-                                                     'resume_expired_adaptive_next_question_templates.json')
+                                                'parameters_questionnaire_resume_expired_static.json')
       }
     )
+
+    STOP_WAITING_LINK = <<~LINK.freeze
+      If the DTR client can't retrieve the Questionnaire, [click here](%<stop_waiting_url>s) to stop waiting.
+    LINK
 
     interaction_group, = groups
 
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
-      id :dtr_full_ehr_v220_resume_expired_initial_interaction_wait
-      title 'Retrieve, partially complete, and save the Questionnaire'
+      id :dtr_full_ehr_v220_resume_expired_retrieve_wait
+      title 'Retrieve the Questionnaire'
       description %(
-        Inferno will act as a Payer DTR Server while the tester launches DTR, retrieves version 1 of
-        the Expiring Questionnaire, answers question 1, and saves the in-progress
-        QuestionnaireResponse.
+        Inferno will act as a Payer DTR Server while the tester launches DTR, and continues as soon as it
+        has returned the Expiring Questionnaire.
       )
       config(
         options: {
           dtr_sub_workflow_tag: RESUME_BEFORE_PAUSE_TAG,
+          qp_continue_on_request: true,
+          interaction_message: <<~MESSAGE
+            Inferno will wait while the tester uses the DTR client to retrieve Inferno's Expiring
+            Questionnaire from Inferno's simulated payer server:
+            - Launch DTR.
+
+            Inferno continues as soon as it has returned the Questionnaire.
+
+            #{STOP_WAITING_LINK}
+          MESSAGE
+        }
+      )
+    end
+
+    interaction_group.test from: :dtr_full_ehr_v220_interaction_wait do
+      id :dtr_full_ehr_v220_resume_expired_save_wait
+      title 'Partially complete and save the Questionnaire'
+      description %(
+        The tester answers question 1 of the Expiring Questionnaire, saves the in-progress
+        QuestionnaireResponse, and closes DTR. If Inferno did not return the Questionnaire in the
+        previous step, this test is skipped.
+      )
+      config(
+        options: {
+          skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_retrieve_wait,
+          hide_endpoint_details: true,
           interaction_attestation: {
             instructions: <<~INSTRUCTIONS,
-              Inferno will wait while the tester uses the DTR client to start Inferno's Expiring Questionnaire,
-              retrieved from Inferno's simulated payer server. In this first step, do **not** complete
-              the Questionnaire:
-              - Launch DTR.
-              - Answer question 1 and continue the form to get the second question.
+              In the DTR client, do **not** complete the Expiring Questionnaire:
+              - Answer question 1.
               - Without answering question 2, save the draft response and close the DTR session.
             INSTRUCTIONS
             statement: 'question 1 was answered, the in-progress response was saved without an ' \
@@ -75,85 +106,74 @@ module DaVinciDTRTestKit
     end
 
     interaction_group.test from: :dtr_full_ehr_v220_interaction_wait do
-      id :dtr_full_ehr_v220_resume_expired_relaunch_interaction_wait
-      title 'Relaunch the expired Questionnaire and complete its replacement'
+      id :dtr_full_ehr_v220_resume_expired_resume_wait
+      title 'Relaunch DTR from the saved QuestionnaireResponse'
       description %(
-        Inferno will act as a Payer DTR Server while the tester relaunches DTR from the saved
-        QuestionnaireResponse. When the client asks for changes since the Questionnaire was retrieved
-        (`changedsince`), Inferno returns the saved version of the Questionnaire as expired, along with
-        a new version that replaces it, and the tester completes the new version. If the tester attested
-        that the previous step was not completed, there is nothing to resume, so this test is skipped.
+        Inferno expires the Expiring Questionnaire when this test starts, then acts as a Payer DTR
+        Server while the tester relaunches DTR from the saved QuestionnaireResponse, and continues as
+        soon as it has returned the expired Questionnaire. If the tester attested that the previous
+        step was not completed, there is nothing to resume, so this test is skipped.
       )
       config(
         options: {
           dtr_sub_workflow_tag: RESUME_AFTER_PAUSE_TAG,
-          skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_initial_interaction_wait,
-          qp_changedsince_response_template_fixture:
-            File.join('resume_expired', 'parameters_questionnaire_resume_expired_changedsince.json'),
+          skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_save_wait,
+          qp_continue_on_request: true,
+          qp_expire_questionnaires: true,
+          interaction_message: <<~MESSAGE
+            Inferno will wait while the tester uses the DTR client to resume the in-progress
+            QuestionnaireResponse saved during the previous test:
+            - Relaunch DTR from the saved QuestionnaireResponse.
+
+            Inferno continues as soon as it has returned the Questionnaire.
+
+            #{STOP_WAITING_LINK}
+          MESSAGE
+        }
+      )
+    end
+
+    interaction_group.test from: :dtr_full_ehr_v220_interaction_wait do
+      id :dtr_full_ehr_v220_resume_expired_stopped_wait
+      title 'Saved QuestionnaireResponse stopped'
+      description %(
+        The tester confirms that the DTR client recognized that the Questionnaire had expired, stopped
+        the saved QuestionnaireResponse, and told the user that its recorded content has expired. If
+        Inferno did not return the expired Questionnaire in the previous step, this test is skipped.
+      )
+      verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-123'
+      config(
+        options: {
+          skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_resume_wait,
+          hide_endpoint_details: true,
+          # Requests made while the tester checks the saved response still get the Questionnaire
+          # expired as of the same time.
+          qp_expire_questionnaires: :keep,
           interaction_attestation: {
             instructions: <<~INSTRUCTIONS,
-              Inferno will wait while the tester uses the DTR client to resume the in-progress
-              QuestionnaireResponse saved during the previous test, whose Questionnaire has since expired:
-              - Relaunch DTR from the saved QuestionnaireResponse.
-              - Check that the DTR client tells you the saved Questionnaire and its recorded answers have
-                expired, and do not continue the saved response.
-              - Complete the new version of the Questionnaire: answer its question 1 and continue the
-                form to get question 2, then answer question 2 and continue the form to complete it.
-              - Save the completed form.
+              In the DTR client, check the saved QuestionnaireResponse:
+              - Check that the DTR client tells you that the Questionnaire and its recorded answers have
+                expired.
+              - Check that the saved response can no longer be continued (for example, the client
+                shows it as stopped or won't reopen it for editing).
             INSTRUCTIONS
-            statement: 'DTR was relaunched from the saved QuestionnaireResponse, the saved response was ' \
-                       'not continued, and the new version of the Questionnaire was completed and saved ' \
-                       'to the EHR.'
+            statement: 'the DTR client told the user that the Questionnaire and its recorded content had ' \
+                       'expired, and the saved QuestionnaireResponse can no longer be continued.'
           }
         }
       )
     end
 
-    # The relaunch wait goes right after the first wait, so the verification tests follow both.
-    interaction_group.reorder :dtr_full_ehr_v220_resume_expired_relaunch_interaction_wait, 1
-    # The expired version is not expected to be completed; the Expired Questionnaire group checks
-    # that its replacement was.
-    interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
+    # The verification tests follow the four steps. Inferno does not ask the tester to complete the
+    # expired Questionnaire, so the general display and interaction attestation does not apply.
+    interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
 
     group do
       id :dtr_full_ehr_v220_resume_expired
       title 'Expired Questionnaire'
 
-      test from: :dtr_full_ehr_v220_resume_expired_saved_part_way
-      test from: :dtr_full_ehr_v220_qp_changedsince
-      test from: :dtr_full_ehr_v220_expired_questionnaire_not_continued
-      test from: :dtr_full_ehr_v220_replacement_questionnaire_completed
-      test from: :dtr_full_ehr_v220_expired_questionnaire_attestation
-    end
-
-    group do
-      id :dtr_full_ehr_v220_resume_expired_log_errors
-      title '$log-questionnaire-errors'
-      optional
-
-      test from: :dtr_full_ehr_v220_expired_questionnaire_reported
-      test from: :dtr_full_ehr_v220_log_errors_request_validation do
-        optional
-        description %(
-          The DTR client
-          [SHALL support](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-1)
-          the [`$log-questionnaire-errors`](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html)
-          operation, which this scenario's previous test expects the client to use to report the expired
-          Questionnaire.
-
-          During this test, Inferno verifies that each `$log-questionnaire-errors` request was sent to
-          Inferno's `$log-questionnaire-errors` endpoint with a Parameters resource that conforms to the
-          [DTR Log Questionnaire Errors Input Parameters](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-log-errors-input-parameters.html)
-          profile, which requires a `questionnaire` canonical and an `operationOutcome` resource, and
-          that the canonical identifies a Questionnaire Inferno returned during the interaction. The
-          canonical
-          [SHOULD be version-specific](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-3),
-          so a canonical without a version produces a warning rather than a failure. The test is skipped
-          if the client sent no `$log-questionnaire-errors` request.
-        )
-        verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-1',
-                              'hl7.fhir.us.davinci-dtr_2.2.0@oper-3'
-      end
+      test from: :dtr_full_ehr_v220_expiring_questionnaire_retrieved
+      test from: :dtr_full_ehr_v220_expired_questionnaire_retrieved
     end
   end
 end

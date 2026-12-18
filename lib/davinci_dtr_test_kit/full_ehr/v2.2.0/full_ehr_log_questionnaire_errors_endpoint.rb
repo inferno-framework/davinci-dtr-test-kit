@@ -21,7 +21,6 @@ module DaVinciDTRTestKit
       def tags
         tags = [CLIENT_LOG_QUESTIONNAIRE_ERRORS_TAG]
         tags << test.config.options[:dtr_workflow_tag] if test.config.options[:dtr_workflow_tag].present?
-        tags << test.config.options[:dtr_sub_workflow_tag] if test.config.options[:dtr_sub_workflow_tag].present?
         tags
       end
 

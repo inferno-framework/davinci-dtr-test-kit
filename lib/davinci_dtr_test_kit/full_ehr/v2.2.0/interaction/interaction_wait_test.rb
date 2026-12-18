@@ -1,3 +1,5 @@
+require 'erb'
+require 'time'
 require_relative '../../descriptions'
 require_relative '../../../urls'
 require_relative '../next_question_template_questionnaires'
@@ -58,7 +60,9 @@ module DaVinciDTRTestKit
     #         ValueSet `url` element.
     #       ),
     #       default: '[]'
-    output :continuation_url, :attest_true_url, :attest_false_url
+    output :continuation_url, :attest_true_url, :attest_false_url, :stop_waiting_url, :questionnaire_expiry_time
+
+    STOP_WAITING_MESSAGE = 'The tester stopped waiting because the DTR client did not make the expected request.'.freeze
 
     DEFAULT_INTERACTION_MESSAGE = <<~MESSAGE.freeze
       Inferno will wait while the tester uses the DTR client to complete
@@ -81,31 +85,12 @@ module DaVinciDTRTestKit
       validate_response_template_inputs
 
       output(**dialog_urls)
+      record_questionnaire_expiry_time
 
       wait(
         identifier: client_id,
         timeout: 1200,
-        message: <<~MESSAGE
-          #{interaction_message}
-
-          ### Endpoints
-
-          Available endpoints on Inferno's simulated payer server include
-
-          - FHIR Base: `#{fhir_base_url}`
-          - Questionnaire Package Operation: `#{questionnaire_package_url}`
-          - Next Question Operation: `#{next_url}`
-          - ValueSet Expand Operation: `#{value_set_expand_url}`
-          - Log Questionnaire Errors Operation: `#{log_questionnaire_errors_url}`
-
-          ### Authenticated and Identification
-
-          Requests must be authenticated by first obtaining an access token
-          for client `#{client_id}` from Inferno's token endpoint: `#{token_url}`.
-          Only requests including an obtained access token as a bearer token
-          in the `Authentication` header of the HTTP request will be recognized
-          as associated with this session and return successful responses.
-        MESSAGE
+        message: [interaction_message, endpoint_details].compact.join("\n")
       )
     end
 
@@ -158,24 +143,65 @@ module DaVinciDTRTestKit
       config.options[:interaction_attestation].present?
     end
 
+    # The links the dialog shows: both attestation links, or those the interaction message names.
     def dialog_urls
-      keys = attestation? ? %i[attest_true_url attest_false_url] : %i[continuation_url]
-      interaction_urls.slice(*keys)
+      return interaction_urls.slice(:attest_true_url, :attest_false_url) if attestation?
+
+      message = config.options[:interaction_message] || DEFAULT_INTERACTION_MESSAGE
+      interaction_urls.select { |key, _url| message.include?("%<#{key}>s") }
+    end
+
+    # A wait with hide_endpoint_details expects no requests (e.g., it only asks the tester to confirm
+    # something), so the dialog leaves out the endpoints and how to authenticate.
+    def endpoint_details
+      return if config.options[:hide_endpoint_details]
+
+      <<~MESSAGE
+        ### Endpoints
+
+        Available endpoints on Inferno's simulated payer server include
+
+        - FHIR Base: `#{fhir_base_url}`
+        - Questionnaire Package Operation: `#{questionnaire_package_url}`
+        - Next Question Operation: `#{next_url}`
+        - ValueSet Expand Operation: `#{value_set_expand_url}`
+        - Log Questionnaire Errors Operation: `#{log_questionnaire_errors_url}`
+
+        ### Authentication and Identification
+
+        Requests must be authenticated by first obtaining an access token
+        for client `#{client_id}` from Inferno's token endpoint: `#{token_url}`.
+        Only requests including an obtained access token as a bearer token
+        in the `Authorization` header of the HTTP request will be recognized
+        as associated with this session and return successful responses.
+      MESSAGE
+    end
+
+    # With qp_expire_questionnaires: true, every Questionnaire Inferno returns during this wait expired
+    # when the wait started (see FullEHRV220QuestionnairePackageEndpoint#questionnaire_expiry_time). A
+    # later wait with qp_expire_questionnaires: :keep keeps that time, so it doesn't record a new one.
+    def record_questionnaire_expiry_time
+      return unless config.options[:qp_expire_questionnaires] == true
+
+      output(questionnaire_expiry_time: Time.now.utc.iso8601(3))
     end
 
     # The wait is identified by the client id, so every link resumes it with that token: true and
-    # continue pass the test, false fails it.
+    # continue pass the test, false and stop waiting fail it. Stop waiting, for a wait that continues
+    # on a request, explains the failure.
     def interaction_urls
       @interaction_urls ||= {
         continuation_url: "#{resume_pass_url}?token=#{client_id}",
         attest_true_url: "#{resume_pass_url}?token=#{client_id}",
-        attest_false_url: "#{resume_fail_url}?token=#{client_id}"
+        attest_false_url: "#{resume_fail_url}?token=#{client_id}",
+        stop_waiting_url: "#{resume_fail_url}?token=#{client_id}&message=#{ERB::Util.url_encode(STOP_WAITING_MESSAGE)}"
       }
     end
 
     # A wait that continues an interaction started by an earlier wait in the same group (option
     # `skip_if_attested_false`, the id of that earlier wait) has nothing to continue when the
-    # tester attested false to the earlier one, so it skips instead of waiting.
+    # tester attested false to the earlier one, or the earlier one was skipped, so it skips
+    # instead of waiting.
     def skip_if_earlier_wait_attested_false
       earlier_wait_id = config.options[:skip_if_attested_false]
       return if earlier_wait_id.blank?
@@ -183,9 +209,19 @@ module DaVinciDTRTestKit
       earlier_wait = earlier_wait_test(earlier_wait_id.to_s)
       earlier_result = Inferno::Repositories::Results.new.current_result_for_test_session(test_session_id,
                                                                                           test_id: earlier_wait.id)
-      skip_if earlier_result&.result == 'fail',
-              "Skipped because the tester attested that the previous step, '#{earlier_wait.title}', " \
-              'was not completed as described.'
+      skip_if earlier_result&.result == 'fail', earlier_wait_failed_message(earlier_wait)
+      # In a chain of waits, a skipped earlier wait means the one before it was not completed.
+      skip_if earlier_result&.result == 'skip',
+              "Skipped because the previous step, '#{earlier_wait.title}', was skipped."
+    end
+
+    def earlier_wait_failed_message(earlier_wait)
+      if earlier_wait.config.options[:interaction_attestation].present?
+        "Skipped because the tester attested that the previous step, '#{earlier_wait.title}', " \
+          'was not completed as described.'
+      else
+        "Skipped because the tester stopped waiting in the previous step, '#{earlier_wait.title}'."
+      end
     end
 
     def earlier_wait_test(earlier_wait_id)
@@ -282,8 +318,7 @@ module DaVinciDTRTestKit
     def next_question_templates
       @next_question_templates ||=
         if config.options[:nq_questionnaire_template_fixture].present?
-          fixture = FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]
-          questionnaires_from_template_fixture(fixture)
+          [FixtureLoader.instance[config.options[:nq_questionnaire_template_fixture]]].grep(FHIR::Questionnaire)
         elsif config.options[:nq_questionnaire_template_input].present?
           questionnaires_from_template_value(send(config.options[:nq_questionnaire_template_input]))
         else

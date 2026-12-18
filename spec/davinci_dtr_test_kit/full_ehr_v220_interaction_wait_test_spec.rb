@@ -114,54 +114,6 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
     end
   end
 
-  describe 'when the $next-question template fixture is a JSON array of versions' do
-    let(:expiring_url) do
-      'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
-    end
-    let(:versions_fixture_test) do
-      Class.new(described_class) do
-        id :interaction_wait_spec_versions_fixture_test
-        input :qp_template, type: 'textarea', optional: true
-        config options: {
-          qp_response_template_input: 'qp_template',
-          nq_questionnaire_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json'
-        }
-      end
-    end
-
-    before do
-      tests_repo = Inferno::Repositories::Tests.new
-      tests_repo.insert(versions_fixture_test) unless tests_repo.exists?(versions_fixture_test.id.to_s)
-    end
-
-    def placeholder_template(canonical)
-      FHIR::Parameters.new(
-        parameter: [FHIR::Parameters::Parameter.new(
-          name: 'packagebundle',
-          resource: FHIR::Bundle.new(type: 'collection', entry: [FHIR::Bundle::Entry.new(
-            resource: FHIR::Questionnaire.new(status: 'draft', extension: [FHIR::Extension.new(
-              url: DaVinciDTRTestKit::InfernoControlExtensions::USE_NEXT_QUESTION_TEMPLATE_URL,
-              valueCanonical: canonical
-            )])
-          )])
-        )]
-      ).to_json
-    end
-
-    it 'waits when a placeholder names a version in the fixture' do
-      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|2.0.0"))
-
-      expect(result.result).to eq('wait')
-    end
-
-    it 'fails before waiting when a placeholder names a version that is not in the fixture' do
-      result = run(versions_fixture_test, client_id:, qp_template: placeholder_template("#{expiring_url}|3.0.0"))
-
-      expect(result.result).to eq('fail')
-      expect(result.result_message).to include("#{expiring_url}|3.0.0, but no $next-question template Questionnaire")
-    end
-  end
-
   describe 'when no short_circuit_pass_input is configured' do
     it 'always proceeds to wait for the interaction' do
       result = run(always_run_test_class, { client_id: })
@@ -283,6 +235,37 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(session_outputs).to_not include('attest_true_url', 'attest_false_url')
     end
 
+    it 'outputs the links a custom message names, such as the link to stop waiting' do
+      stop_class = Class.new(described_class) do
+        id :interaction_wait_stop_link_spec_test
+        config options: { interaction_message: 'Wait. [Stop waiting](%<stop_waiting_url>s).' }
+      end
+      Inferno::Repositories::Tests.new.insert(stop_class)
+
+      result = run(stop_class, { client_id: })
+
+      expect(result.result_message)
+        .to match(%r{\[Stop waiting\]\(\S+/resume_fail\?token=#{client_id}&message=The%20tester%20stopped%20\S+\)\.})
+      expect(session_outputs['stop_waiting_url']).to include("/resume_fail?token=#{client_id}&message=")
+      expect(session_outputs).to_not include('continuation_url', 'attest_true_url', 'attest_false_url')
+    end
+
+    it 'leaves out the endpoint details with hide_endpoint_details' do
+      hidden_class = Class.new(described_class) do
+        id :interaction_wait_hidden_endpoints_spec_test
+        config options: { hide_endpoint_details: true,
+                          interaction_attestation: { instructions: 'Check it.', statement: 'it was checked.' } }
+      end
+      Inferno::Repositories::Tests.new.insert(hidden_class)
+
+      result = run(hidden_class, { client_id: })
+
+      expect(result.result).to eq('wait')
+      expect(result.result_message).to include('I attest that it was checked.')
+      expect(result.result_message).to_not include('### Endpoints')
+      expect(result.result_message).to_not include('Authentication and Identification')
+    end
+
     it 'errors when a group sets both message options' do
       result = run(both_messages_test_class, { client_id: })
 
@@ -333,6 +316,33 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'fail')
 
       expect(run(later, { client_id: }).result).to eq('skip')
+    end
+
+    it 'skips when the earlier wait was skipped, and says so' do
+      earlier, later = waits_in_group(:skip_after_skip_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'skip')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include("the previous step, '#{earlier.title}', was skipped.")
+    end
+
+    it 'says the tester stopped waiting when an earlier wait without an attestation failed' do
+      earlier, later = waits_in_group(:skip_after_stop_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'fail')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('the tester stopped waiting in the previous step')
+    end
+
+    it 'waits when the earlier wait passed' do
+      earlier, later = waits_in_group(:skip_after_pass_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'pass')
+
+      expect(run(later, { client_id: }).result).to eq('wait')
     end
 
     it 'errors with an implementation message when more than one test has the configured id' do

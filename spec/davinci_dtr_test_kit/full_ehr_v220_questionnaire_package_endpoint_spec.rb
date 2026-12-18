@@ -1001,315 +1001,243 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     end
 
     # -------------------------------------------------------------------
+    # Expiring Questionnaires, continuing on request, and the test run id token
+    # (Resume an Expired Questionnaire)
+    # -------------------------------------------------------------------
+
+    context 'when a wait expires Questionnaires and continues on request' do
+      let(:expiring_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_expiring_test
+          input :qp_response_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            dtr_workflow_tag: nil,
+            qp_expire_questionnaires: true,
+            qp_continue_on_request: true,
+            interaction_message: '[Click here](%<attest_false_url>s) to stop waiting.'
+          }
+        end
+      end
+      let(:continuing_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_continuing_test
+          input :qp_response_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            dtr_workflow_tag: nil,
+            qp_continue_on_request: true
+          }
+        end
+      end
+      let(:keeping_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_keeping_test
+          input :qp_response_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            dtr_workflow_tag: nil,
+            qp_expire_questionnaires: :keep
+          }
+        end
+      end
+      let(:questionnaire_url) { 'http://example.org/Questionnaire/expiring-{{inferno-test-run-id}}' }
+      let(:questionnaire_template_json) do
+        FHIR::Parameters.new(
+          parameter: [
+            FHIR::Parameters::Parameter.new(
+              name: 'packagebundle',
+              resource: FHIR::Bundle.new(
+                type: 'collection',
+                entry: [FHIR::Bundle::Entry.new(resource: FHIR::Questionnaire.new(url: questionnaire_url,
+                                                                                  status: 'draft'))]
+              )
+            )
+          ]
+        ).to_json
+      end
+
+      def post_qp(changedsince: nil, value_type: 'valueInstant')
+        body = JSON.parse(valid_request_body)
+        body['parameter'] << { 'name' => 'changedsince', value_type => changedsince } if changedsince
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, body.to_json, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
+      end
+
+      def returned_questionnaire
+        JSON.parse(last_response.body).dig('parameter', 0, 'resource', 'entry', 0, 'resource')
+      end
+
+      def expiry_time(result)
+        JSON.parse(result.output_json).find { |output| output['name'] == 'questionnaire_expiry_time' }['value']
+      end
+
+      it 'records the expiry time when the wait starts' do
+        before_run = Time.now.utc
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+
+        expect(result.result).to eq('wait')
+        expect(Time.iso8601(expiry_time(result))).to be_between(before_run - 1, Time.now.utc)
+      end
+
+      it 'returns each Questionnaire with an effectivePeriod ending at the expiry time' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(last_response.status).to eq(200)
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry_time(result))
+      end
+
+      it 'returns the expired Questionnaire when changedsince is before the expiry' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp(changedsince: (Time.iso8601(expiry_time(result)) - 60).iso8601)
+
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry_time(result))
+      end
+
+      it 'reports nothing changed when changedsince is after the expiry' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        changedsince = (Time.iso8601(expiry_time(result)) + 60).iso8601
+        post_qp(changedsince:)
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+        expect(results_repo.find(result.id).result).to eq('wait')
+      end
+
+      it 'returns the expired Questionnaire when changedsince equals the expiry' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp(changedsince: expiry_time(result))
+
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry_time(result))
+      end
+
+      it 'returns the expired Questionnaire when changedsince is not an instant' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp(changedsince: '2099-01-01', value_type: 'valueDateTime')
+
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry_time(result))
+      end
+
+      it 'returns the expired Questionnaire when changedsince is not a valid time' do
+        result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp(changedsince: 'yesterday')
+
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry_time(result))
+      end
+
+      it 'keeps the Questionnaires expired as of the earlier wait\'s time during a :keep wait' do
+        expiry = '2026-12-17T19:00:00.000Z'
+        session_data_repo.save(test_session_id: test_session.id, name: 'questionnaire_expiry_time',
+                               value: expiry, type: 'text')
+        result = run(keeping_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(JSON.parse(result.output_json).map { |output| output['name'] })
+          .to_not include('questionnaire_expiry_time')
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expiry)
+      end
+
+      it 'does not expire Questionnaires during a wait without qp_expire_questionnaires' do
+        run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(returned_questionnaire['effectivePeriod']).to be_nil
+      end
+
+      it 'continues the wait once it has returned a Questionnaire package' do
+        result = run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(results_repo.find(result.id).result).to eq('pass')
+      end
+
+      it 'keeps waiting after an error response, so that the client can try again' do
+        result = run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, '{"resourceType": "Patient"}', 'CONTENT_TYPE' => 'application/json')
+
+        expect(last_response.status).to eq(400)
+        expect(results_repo.find(result.id).result).to eq('wait')
+      end
+
+      it 'keeps waiting after an expired-token 401' do
+        result = run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        allow(UDAPSecurityTestKit::MockUDAPServer).to receive(:request_has_expired_token?).and_return(true)
+        post_qp
+
+        expect(last_response.status).to eq(401)
+        expect(results_repo.find(result.id).result).to eq('wait')
+      end
+
+      it 'keeps waiting without qp_continue_on_request' do
+        result = run(input_template_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(results_repo.find(result.id).result).to eq('wait')
+      end
+
+      it 'keeps the expiry time the earlier wait recorded, through a real expire-then-keep sequence' do
+        expiring_result = run(expiring_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+        expired_end = returned_questionnaire.dig('effectivePeriod', 'end')
+        expect(results_repo.find(expiring_result.id).result).to eq('pass')
+
+        run(keeping_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(expired_end).to eq(expiry_time(expiring_result))
+        expect(returned_questionnaire.dig('effectivePeriod', 'end')).to eq(expired_end)
+      end
+
+      it 'does not expire Questionnaires during a :keep wait when no earlier wait recorded a time' do
+        run(keeping_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(returned_questionnaire['effectivePeriod']).to be_nil
+
+        post_qp(changedsince: '2026-12-17T19:00:00Z')
+
+        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
+      end
+
+      it 'keeps waiting when building the response fails' do
+        broken_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_broken_continuing_test
+          config options: { dtr_workflow_tag: nil, qp_continue_on_request: true }
+        end
+        result = run(broken_test, client_id:)
+        post_qp
+
+        expect(last_response.status).to eq(500)
+        expect(results_repo.find(result.id).result).to eq('wait')
+      end
+
+      it 'gives the Questionnaire a different url in each test run' do
+        run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+        first_url = returned_questionnaire['url']
+        run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        expect(returned_questionnaire['url']).to start_with('http://example.org/Questionnaire/expiring-')
+        expect(returned_questionnaire['url']).to_not eq(first_url)
+      end
+
+      it 'replaces the test run id token in Questionnaire urls with an id of the waiting test run' do
+        result = run(continuing_test, client_id:, qp_response_template: questionnaire_template_json)
+        post_qp
+
+        run_id = result.test_run_id.delete('-')[0, 12]
+        expect(returned_questionnaire['url']).to eq("http://example.org/Questionnaire/expiring-#{run_id}")
+      end
+    end
+
+    # -------------------------------------------------------------------
     # Supporting Libraries and ValueSets
     #
     # Libraries and ValueSets from the configured Bundles are added to each package bundle when
     # its Questionnaires reference them, along with the Libraries those depend on.
     # -------------------------------------------------------------------
-
-    context 'when the wait test sets a changedsince response template' do
-      let(:fhirpath_url) { "#{ENV.fetch('FHIRPATH_URL')}/evaluate" }
-      let(:changedsince) { '2026-11-04T20:30:04Z' }
-      let(:expiring_url) do
-        'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
-      end
-
-      # The Resume an Expired Questionnaire relaunch wait's configuration.
-      let(:expiring_wait_test) do
-        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_changedsince_template_test
-          config options: {
-            dtr_workflow_tag: 'resume_expired',
-            qp_response_template_fixture: 'resume_expired/parameters_questionnaire_resume_expired_adaptive.json',
-            nq_questionnaire_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
-            qp_changedsince_response_template_fixture:
-              'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
-          }
-        end
-      end
-
-      before do
-        stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return(
-          status: 200, body: [{ type: 'string', element: 'token-value' }].to_json,
-          headers: { 'Content-Type' => 'application/json' }
-        )
-      end
-
-      def post_qp(with_changedsince:)
-        body = JSON.parse(valid_request_body)
-        body['parameter'] << { 'name' => 'changedsince', 'valueInstant' => changedsince } if with_changedsince
-        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
-        post(server_endpoint, body.to_json, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
-      end
-
-      def returned_questionnaires
-        JSON.parse(last_response.body)['parameter'].select { |param| param['name'] == 'packagebundle' }.map do |param|
-          param['resource']['entry'].first['resource']
-        end
-      end
-
-      it 'returns the scenario package, with only version 1, to a request without changedsince' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-
-        expect(last_response.status).to eq(200)
-        expect(returned_questionnaires.map { |questionnaire| questionnaire['version'] }).to eq(['1.0.0'])
-        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
-      end
-
-      it 'reports nothing changed to a changedsince request made before any package was returned' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: true)
-
-        expect(last_response.status).to eq(200)
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-
-      it 'returns version 1, expired, and version 2 to a changedsince request after a package was returned' do
-        run(expiring_wait_test, client_id:)
-        before_first_retrieval = Time.now
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-
-        expect(last_response.status).to eq(200)
-        expired, replacement = returned_questionnaires
-        expect([expired['url'], expired['version']]).to eq([expiring_url, '1.0.0'])
-        expect([replacement['url'], replacement['version']]).to eq([expiring_url, '2.0.0'])
-        expect(Time.iso8601(expired.dig('effectivePeriod', 'end')))
-          .to be_between(before_first_retrieval.floor - 1, Time.now)
-        expect(replacement['effectivePeriod']).to be_nil
-      end
-
-      it 'expires the Questionnaire contained in version 1 draft response too, and strips the control extension' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-
-        bundle = JSON.parse(last_response.body)['parameter'].first['resource']
-        contained = bundle['entry'].last['resource']['contained'].first
-        package_questionnaire = bundle['entry'].first['resource']
-        expect(contained.dig('effectivePeriod', 'end')).to eq(package_questionnaire.dig('effectivePeriod', 'end'))
-        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
-      end
-
-      it 'returns the scenario package again, unexpired, to a request without changedsince after the expiry' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-        post_qp(with_changedsince: false)
-
-        expect(returned_questionnaires.map { |questionnaire| questionnaire['version'] }).to eq(['1.0.0'])
-        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
-      end
-
-      # An earlier package response in the scenario, stored at a fixed time so the halfway point can be
-      # checked exactly.
-      def create_earlier_retrieval(created_at)
-        package = { resourceType: 'Parameters',
-                    parameter: [{ name: 'packagebundle', resource: { resourceType: 'Bundle', type: 'collection' } }] }
-        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
-                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
-                              request_body: nil, response_body: package.to_json, created_at:,
-                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume_expired'])
-      end
-
-      def halfway(earlier, later) = earlier + ((later - earlier) / 2)
-
-      def expired_end = Time.iso8601(returned_questionnaires.first.dig('effectivePeriod', 'end'))
-
-      it 'sets the end halfway between the last package response and the changedsince request' do
-        retrieved_at = Time.now - 600
-        create_earlier_retrieval(retrieved_at)
-        run(expiring_wait_test, client_id:)
-        before_request = Time.now
-        post_qp(with_changedsince: true)
-        after_request = Time.now
-
-        expect(expired_end).to be_between(halfway(retrieved_at, before_request) - 0.001,
-                                          halfway(retrieved_at, after_request) + 0.001)
-      end
-
-      it 'uses the latest package response when the client retrieved the package more than once' do
-        create_earlier_retrieval(Time.now - 600)
-        latest_retrieval = Time.now - 120
-        create_earlier_retrieval(latest_retrieval)
-        run(expiring_wait_test, client_id:)
-        before_request = Time.now
-        post_qp(with_changedsince: true)
-
-        expect(expired_end).to be >= halfway(latest_retrieval, before_request) - 0.001
-        expect(expired_end).to be > latest_retrieval
-      end
-
-      it 'keeps the end time an earlier response gave version 1 in a later changedsince response' do
-        create_earlier_retrieval(Time.now - 600)
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: true)
-        first_end = expired_end
-        post_qp(with_changedsince: true)
-
-        expect(expired_end).to eq(first_end)
-      end
-
-      it 'does not count a package another workflow returned as the last retrieval' do
-        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
-                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
-                              request_body: nil, created_at: Time.now - 600,
-                              response_body: { resourceType: 'Parameters',
-                                               parameter: [{ name: 'packagebundle',
-                                                             resource: { resourceType: 'Bundle',
-                                                                         type: 'collection' } }] }.to_json,
-                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume'])
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: true)
-
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-
-      it 'keeps an effectivePeriod start the template already gives a marked Questionnaire' do
-        started_input_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_started_input_test
-          input :qp_response_template, optional: true
-          config options: { qp_response_template_input: 'qp_response_template', dtr_workflow_tag: 'started_input' }
-        end
-        marked = FHIR::Questionnaire.new(
-          url: expiring_url, version: '1.0.0', status: 'draft', effectivePeriod: { start: '2026-01-01' },
-          extension: [FHIR::Extension.new(
-            url: DaVinciDTRTestKit::InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL, valueBoolean: true
-          )]
-        )
-        template = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
-                                                      resource: FHIR::Bundle.new(type: 'collection',
-                                                                                 entry: [{ resource: marked }]) }])
-
-        run(started_input_test, client_id:, qp_response_template: template.to_json)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: false)
-
-        period = returned_questionnaires.first['effectivePeriod']
-        expect(period['start']).to eq('2026-01-01')
-        expect(period['end']).to be_present
-      end
-
-      it 'expires a Questionnaire marked in a tester-provided template, once a package was returned' do
-        marked_input_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_marked_input_test
-          input :qp_response_template, optional: true
-          config options: { qp_response_template_input: 'qp_response_template', dtr_workflow_tag: 'marked_input' }
-        end
-        marked = FHIR::Questionnaire.new(
-          url: expiring_url, version: '1.0.0', status: 'draft',
-          extension: [FHIR::Extension.new(
-            url: DaVinciDTRTestKit::InfernoControlExtensions::EXPIRED_SINCE_LAST_RETRIEVAL_URL, valueBoolean: true
-          )]
-        )
-        template = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
-                                                      resource: FHIR::Bundle.new(type: 'collection',
-                                                                                 entry: [{ resource: marked }]) }])
-
-        run(marked_input_test, client_id:, qp_response_template: template.to_json)
-        post_qp(with_changedsince: false)
-        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
-
-        post_qp(with_changedsince: false)
-        expect(returned_questionnaires.first.dig('effectivePeriod', 'end')).to be_present
-        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
-      end
-
-      it 'reports nothing changed when the only earlier request was itself answered that nothing changed' do
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: true)
-        post_qp(with_changedsince: true)
-
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-
-      it 'reports nothing changed when the only earlier package request in the workflow has an empty body' do
-        repo_create(:request, direction: 'incoming', url: server_endpoint, test_session_id: test_session.id,
-                              result: repo_create(:result, test_session_id: test_session.id), status: 200,
-                              request_body: nil, response_body: nil,
-                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, 'resume_expired'])
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: true)
-
-        expect(last_response.status).to eq(200)
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-
-      it 'reports nothing changed when the only earlier request failed' do
-        run(expiring_wait_test, client_id:)
-        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
-        post(server_endpoint, FHIR::Patient.new.to_json,
-             'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
-        expect(last_response.status).to eq(400)
-
-        post_qp(with_changedsince: true)
-
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-
-      it 'does not expire a Questionnaire whose control extension is valueBoolean false' do
-        path = 'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
-        template = JSON.parse(DaVinciDTRTestKit::FixtureLoader.instance[path].to_json)
-        marker = template['parameter'].first['resource']['entry'].first['resource']['extension']
-          .find { |extension| extension['url'].end_with?('extension-expired-since-last-retrieval') }
-        marker['valueBoolean'] = false
-        allow(DaVinciDTRTestKit::FixtureLoader.instance).to receive(:[]).and_call_original
-        allow(DaVinciDTRTestKit::FixtureLoader.instance).to receive(:[]).with(path)
-          .and_return(FHIR.from_contents(template.to_json))
-
-        run(expiring_wait_test, client_id:)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-
-        expect(returned_questionnaires.first['effectivePeriod']).to be_nil
-        expect(last_response.body).to_not include('extension-expired-since-last-retrieval')
-      end
-
-      it 'ignores the changedsince template when the scenario template comes from an input' do
-        input_with_option_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_changedsince_template_input_test
-          input :qp_response_template, optional: true
-          config options: {
-            dtr_workflow_tag: 'resume_expired',
-            qp_response_template_input: 'qp_response_template',
-            qp_changedsince_response_template_fixture:
-              'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'
-          }
-        end
-        package = FHIR::Parameters.new(parameter: [{ name: 'packagebundle',
-                                                     resource: FHIR::Bundle.new(type: 'collection') }])
-
-        run(input_with_option_test, client_id:, qp_response_template: package.to_json)
-        post_qp(with_changedsince: false)
-        post_qp(with_changedsince: true)
-
-        expect(JSON.parse(last_response.body)['parameter'].map { |param| param['name'] }).to eq(['outcome'])
-      end
-    end
-
-    context 'when the response template fixture is a JSON array' do
-      let(:array_fixture_test) do
-        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_array_fixture_test
-          config options: {
-            qp_response_template_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
-            dtr_workflow_tag: nil
-          }
-        end
-      end
-
-      it 'returns 500 naming the array, rather than failing on the array itself' do
-        run(array_fixture_test, client_id:)
-        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
-        post(server_endpoint, valid_request_body,
-             'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
-
-        expect(last_response.status).to eq(500)
-        expect(JSON.parse(last_response.body).dig('issue', 0, 'details', 'text'))
-          .to include("Expected Parameters, got 'a JSON array'.")
-      end
-    end
 
     context 'when supporting Library and ValueSet Bundles are configured' do
       let(:main_library_url) { 'https://madie.cms.gov/Library/InfernoDTRSampleCQLLibrary' }
@@ -1383,24 +1311,6 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
       def response_supporting_canonicals
         response_bundle_resources.reject { |resource| resource['resourceType'] == 'Questionnaire' }
           .map { |resource| "#{resource['resourceType']}|#{resource['url']}" }
-      end
-
-      it 'returns 500 naming the array when the Library Bundle fixture is a JSON array' do
-        array_library_test = Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
-          id :dtr_full_ehr_v220_qp_endpoint_spec_array_library_fixture_test
-          input :qp_response_template, optional: true
-          config options: {
-            qp_response_template_input: 'qp_response_template',
-            library_bundle_fixture: 'resume_expired/resume_expired_adaptive_next_question_templates.json',
-            dtr_workflow_tag: nil
-          }
-        end
-        run(array_library_test, client_id:, qp_response_template: package_template([referencing_questionnaire]))
-        post_with_token
-
-        expect(last_response.status).to eq(500)
-        expect(JSON.parse(last_response.body).dig('issue', 0, 'details', 'text'))
-          .to include("Expected Bundle, got 'a JSON array'.")
       end
 
       it 'adds referenced Libraries and ValueSets and the Libraries they depend on' do

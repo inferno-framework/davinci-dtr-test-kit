@@ -4,13 +4,12 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:client_id) { 'resume_expired_group_spec_client_id' }
   let(:inputs) { { client_id: } }
-  let(:initial_wait) { group_wait('dtr_full_ehr_v220_resume_expired_initial_interaction_wait') }
-  let(:relaunch_wait) { group_wait('dtr_full_ehr_v220_resume_expired_relaunch_interaction_wait') }
-  let(:expiring_url) do
-    'https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-resume-expired-adaptive-questionnaire'
-  end
+  let(:retrieve_wait) { group_test('dtr_full_ehr_v220_resume_expired_retrieve_wait') }
+  let(:save_wait) { group_test('dtr_full_ehr_v220_resume_expired_save_wait') }
+  let(:resume_wait) { group_test('dtr_full_ehr_v220_resume_expired_resume_wait') }
+  let(:stopped_wait) { group_test('dtr_full_ehr_v220_resume_expired_stopped_wait') }
 
-  def group_wait(test_suffix)
+  def group_test(test_suffix)
     Inferno::Repositories::Tests.new.all.find { |test| test.id.to_s.end_with?(test_suffix) }
   end
 
@@ -18,188 +17,118 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
     runnables.map { |runnable| runnable.id.to_s.split('-').last }
   end
 
-  it 'has no tester-provided Questionnaire input' do
-    expect(described_class.available_inputs.keys.map(&:to_s).grep(/template/)).to be_empty
+  def create_result(runnable, result)
+    repo_create(:result, test_session_id: test_session.id, runnable: runnable.reference_hash, result:)
   end
 
-  it 'extends the adaptive group with a second wait, without the completed check, and adds the scenario groups' do
-    expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive)
+  it 'extends the standard group with four steps, without the display attestation, and an Expired group' do
+    expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractStandard)
     expect(short_ids(described_class.groups.first.children))
-      .to eq(%w[dtr_full_ehr_v220_resume_expired_initial_interaction_wait
-                dtr_full_ehr_v220_resume_expired_relaunch_interaction_wait
-                dtr_full_ehr_v220_ui_display_and_interaction])
+      .to eq(%w[dtr_full_ehr_v220_resume_expired_retrieve_wait
+                dtr_full_ehr_v220_resume_expired_save_wait
+                dtr_full_ehr_v220_resume_expired_resume_wait
+                dtr_full_ehr_v220_resume_expired_stopped_wait])
     expired_group = described_class.groups.find { |group| group.title == 'Expired Questionnaire' }
     expect(short_ids(expired_group.children))
-      .to eq(%w[dtr_full_ehr_v220_resume_expired_saved_part_way
-                dtr_full_ehr_v220_qp_changedsince
-                dtr_full_ehr_v220_expired_questionnaire_not_continued
-                dtr_full_ehr_v220_replacement_questionnaire_completed
-                dtr_full_ehr_v220_expired_questionnaire_attestation])
+      .to eq(%w[dtr_full_ehr_v220_expiring_questionnaire_retrieved
+                dtr_full_ehr_v220_expired_questionnaire_retrieved])
   end
 
-  it 'adds an optional $log-questionnaire-errors group whose tests are all optional' do
-    log_group = described_class.groups.find { |group| group.title == '$log-questionnaire-errors' }
-
-    expect(log_group).to be_optional
-    expect(short_ids(log_group.children))
-      .to eq(%w[dtr_full_ehr_v220_expired_questionnaire_reported dtr_full_ehr_v220_log_errors_request_validation])
-    expect(log_group.children).to all(be_optional)
+  it 'leaves the abstract standard group with its wait and display attestation' do
+    expect(short_ids(DaVinciDTRTestKit::DTRFullEHRV220AbstractStandard.groups.first.children))
+      .to eq(%w[dtr_full_ehr_v220_interaction_wait dtr_full_ehr_v220_ui_display_and_interaction])
   end
 
-  it 'claims spec-78 only in the CQL error group, not for the reused $log-questionnaire-errors validation' do
-    log_group = described_class.groups.find { |group| group.title == '$log-questionnaire-errors' }
-    validation = log_group.children.last
+  it 'returns a static Questionnaire whose canonical url is new for each test run' do
+    parameters = DaVinciDTRTestKit::FixtureLoader.instance[described_class.config.options[:qp_response_template_fixture]]
+    questionnaire = parameters.parameter.first.resource.entry.map(&:resource).grep(FHIR::Questionnaire).first
 
-    expect(validation.verifies_requirements)
-      .to eq(%w[hl7.fhir.us.davinci-dtr_2.2.0@oper-1 hl7.fhir.us.davinci-dtr_2.2.0@oper-3])
-    expect(log_group.children.first.verifies_requirements).to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-124'])
+    expect(questionnaire.extension.map(&:url)).to_not include(a_string_including('questionnaireAdaptive'))
+    expect(questionnaire.url).to end_with('{{inferno-test-run-id}}')
+    expect(described_class.config.options[:nq_questionnaire_template_fixture]).to be_nil
   end
 
-  it 'follows the Resume a Questionnaire group in the Questionnaire Scenarios group' do
-    scenarios = Inferno::Repositories::TestGroups.new.all.find do |group|
-      group.id.to_s.end_with?('dtr_full_ehr_v220_questionnaire_workflows')
-    end
+  %w[retrieve_wait resume_wait].each do |wait_name|
+    it "continues the #{wait_name} on request, with a link to stop waiting and the endpoints" do
+      wait_test = public_send(wait_name)
+      create_result(save_wait, 'pass')
+      expect(wait_test.config.options[:qp_continue_on_request]).to be(true)
 
-    expect(short_ids(scenarios.groups).last(2))
-      .to eq(%w[dtr_full_ehr_v220_workflow_resume dtr_full_ehr_v220_workflow_resume_expired])
-  end
-
-  it 'leaves the Resume a Questionnaire group unchanged' do
-    expect(short_ids(DaVinciDTRTestKit::DTRFullEHRV220WorkflowResume.groups.first.children))
-      .to eq(%w[dtr_full_ehr_v220_resume_initial_interaction_wait
-                dtr_full_ehr_v220_resume_relaunch_interaction_wait
-                dtr_full_ehr_v220_ui_display_and_interaction
-                dtr_full_ehr_v220_adaptive_questionnaires_completed])
-  end
-
-  it 'tells the tester to save version 1 after question 1 during the first wait' do
-    result = run(initial_wait, inputs)
-
-    expect(result.result).to eq('wait')
-    expect(result.result_message).to include("In this first step, do **not** complete\nthe Questionnaire:\n" \
-                                             "- Launch DTR.\n" \
-                                             "- Answer question 1 and continue the form to get the second question.\n" \
-                                             '- Without answering question 2, save the draft response and close ' \
-                                             'the DTR session.')
-    expect(result.result_message).to include('I attest that question 1 was answered, the in-progress response ' \
-                                             'was saved without an answer to question 2, and the DTR session was ' \
-                                             'closed.')
-  end
-
-  it 'tells the tester to relaunch, not continue the expired response, and complete the new version' do
-    result = run(relaunch_wait, inputs)
-
-    expect(result.result).to eq('wait')
-    expect(result.result_message).to include("- Relaunch DTR from the saved QuestionnaireResponse.\n")
-    expect(result.result_message).to include('- Check that the DTR client tells you the saved Questionnaire and its ' \
-                                             "recorded answers have\n  expired, and do not continue the saved " \
-                                             'response.')
-    expect(result.result_message).to include('- Complete the new version of the Questionnaire')
-    expect(result.result_message).to include('I attest that DTR was relaunched from the saved QuestionnaireResponse, ' \
-                                             'the saved response was not continued, and the new version of the ' \
-                                             'Questionnaire was completed and saved to the EHR.')
-    expect(result.result_message).to_not include('stopped')
-  end
-
-  it 'offers true and false links in both waits' do
-    [initial_wait, relaunch_wait].each do |wait_test|
       result = run(wait_test, inputs)
 
+      expect(result.result).to eq('wait')
+      expect(result.result_message).to include('Inferno continues as soon as it has returned the Questionnaire.')
       expect(result.result_message)
-        .to match(%r{\[Click here\]\(\S+/resume_pass\?token=#{client_id}\) if the above statement is \*\*true\*\*\.})
-      expect(result.result_message)
-        .to match(%r{\[Click here\]\(\S+/resume_fail\?token=#{client_id}\) if the above statement is \*\*false\*\*\.})
+        .to match(%r{\[click here\]\(\S+/resume_fail\?token=#{client_id}&message=The%20tester%20stopped\S+\) })
+      expect(result.result_message).to include(') to stop waiting.')
+      expect(result.result_message).to include('### Endpoints')
+      expect(result.result_message).to_not include('resume_pass')
     end
   end
 
-  it 'skips the second wait when the tester attested false to the first' do
-    repo_create(:result, test_session_id: test_session.id, runnable: initial_wait.reference_hash, result: 'fail')
+  %w[save_wait stopped_wait].each do |wait_name|
+    it "asks for true or false in the #{wait_name}, without the endpoints" do
+      create_result(retrieve_wait, 'pass')
+      create_result(resume_wait, 'pass')
 
-    result = run(relaunch_wait, inputs)
+      result = run(public_send(wait_name), inputs)
+
+      expect(result.result).to eq('wait')
+      expect(result.result_message).to match(%r{\S+/resume_pass\?token=#{client_id}\) if the above statement is})
+      expect(result.result_message).to match(%r{\S+/resume_fail\?token=#{client_id}\) if the above statement is})
+      expect(result.result_message).to_not include('### Endpoints')
+    end
+  end
+
+  it 'expires the Questionnaires from the resume wait on, keeping the expiry time in the stopped wait' do
+    expect(resume_wait.config.options[:qp_expire_questionnaires]).to be(true)
+    expect(stopped_wait.config.options[:qp_expire_questionnaires]).to eq(:keep)
+    [retrieve_wait, save_wait].each do |wait_test|
+      expect(wait_test.config.options[:qp_expire_questionnaires]).to be_falsey
+    end
+  end
+
+  it 'keeps the expired Questionnaires out of the Questionnaire must support tests' do
+    expect(described_class.config.options[:dtr_exclude_from_questionnaire_must_support]).to be(true)
+  end
+
+  it 'tags the requests of each request wait so the two can be told apart' do
+    expect(retrieve_wait.config.options[:dtr_sub_workflow_tag]).to eq(DaVinciDTRTestKit::RESUME_BEFORE_PAUSE_TAG)
+    expect(resume_wait.config.options[:dtr_sub_workflow_tag]).to eq(DaVinciDTRTestKit::RESUME_AFTER_PAUSE_TAG)
+  end
+
+  it 'skips the save wait when the tester stopped waiting for the first request' do
+    create_result(retrieve_wait, 'fail')
+
+    result = run(save_wait, inputs)
 
     expect(result.result).to eq('skip')
     expect(result.result_message)
-      .to include("the previous step, 'Retrieve, partially complete, and save the Questionnaire', was not completed")
+      .to eq("Skipped because the tester stopped waiting in the previous step, 'Retrieve the Questionnaire'.")
   end
 
-  it 'tags the requests of each wait with the scenario and the step' do
-    expect(initial_wait.config.options[:dtr_workflow_tag]).to eq('resume_expired')
-    expect(initial_wait.config.options[:dtr_sub_workflow_tag]).to eq(DaVinciDTRTestKit::RESUME_BEFORE_PAUSE_TAG)
-    expect(relaunch_wait.config.options[:dtr_sub_workflow_tag]).to eq(DaVinciDTRTestKit::RESUME_AFTER_PAUSE_TAG)
+  it 'skips the later waits when the tester attested false to the save wait' do
+    create_result(save_wait, 'fail')
+    resume_result = run(resume_wait, inputs)
+
+    expect(resume_result.result).to eq('skip')
+    expect(resume_result.result_message)
+      .to include("'Partially complete and save the Questionnaire', was not completed")
+
+    stopped_result = run(stopped_wait, inputs)
+
+    expect(stopped_result.result).to eq('skip')
+    expect(stopped_result.result_message)
+      .to include("the previous step, 'Relaunch DTR from the saved QuestionnaireResponse', was skipped.")
   end
 
-  it 'leaves spec-123 to the tests that check it, not the relaunch wait' do
-    expect(relaunch_wait.verifies_requirements).to be_empty
+  it 'waits in the stopped wait when the expired Questionnaire was returned' do
+    create_result(resume_wait, 'pass')
+
+    expect(run(stopped_wait, inputs).result).to eq('wait')
   end
 
-  it 'expires the saved Questionnaire only in the relaunch wait' do
-    expect(relaunch_wait.config.options[:qp_changedsince_response_template_fixture])
-      .to eq('resume_expired/parameters_questionnaire_resume_expired_changedsince.json')
-    expect(initial_wait.config.options[:qp_changedsince_response_template_fixture]).to be_nil
-  end
-
-  describe 'fixtures' do
-    let(:options) { described_class.config.options }
-    let(:loader) { DaVinciDTRTestKit::FixtureLoader.instance }
-    let(:expander) do
-      templates = loader[options[:nq_questionnaire_template_fixture]]
-      Class.new do
-        include DaVinciDTRTestKit::NextQuestionTemplateQuestionnaires
-        include DaVinciDTRTestKit::PackageQuestionnaireTemplates
-
-        define_method(:next_question_templates) { questionnaires_from_template_fixture(templates) }
-      end.new
-    end
-
-    def expanded_package(fixture_path)
-      parameters = FHIR.from_contents(loader[fixture_path].to_json)
-      expander.expand_template_placeholders(parameters)
-      parameters
-    end
-
-    def packaged_questionnaires(parameters)
-      expander.package_bundles(parameters).map { |bundle| expander.package_questionnaires(bundle) }
-    end
-
-    it 'has two versions of one canonical URL, with different questions' do
-      templates = expander.next_question_templates
-
-      expect(templates.map { |template| [template.url, template.version] })
-        .to eq([[expiring_url, '1.0.0'], [expiring_url, '2.0.0']])
-      expect(templates.map { |template| template.item.map(&:linkId) })
-        .to eq([%w[question-1 question-2], %w[version-2-question-1 version-2-question-2]])
-    end
-
-    it 'returns version 1 in the first package, as a Questionnaire and contained in the draft response' do
-      questionnaires = packaged_questionnaires(expanded_package(options[:qp_response_template_fixture]))
-
-      expect(questionnaires.length).to eq(1)
-      expect(questionnaires.first.map { |questionnaire| [questionnaire.url, questionnaire.version] })
-        .to eq([[expiring_url, '1.0.0'], [expiring_url, '1.0.0']])
-    end
-
-    it 'returns version 1 and version 2 in separate bundles of the changedsince package' do
-      parameters = expanded_package('resume_expired/parameters_questionnaire_resume_expired_changedsince.json')
-
-      expect(packaged_questionnaires(parameters).map { |bundle| bundle.map(&:version).uniq })
-        .to eq([%w[1.0.0], %w[2.0.0]])
-      draft_responses = expander.package_bundles(parameters).map do |bundle|
-        bundle.entry.map(&:resource).grep(FHIR::QuestionnaireResponse).first
-      end
-      expect(draft_responses.map(&:questionnaire))
-        .to eq(%w[#inferno-resume-expired-adaptive-questionnaire-v1 #inferno-resume-expired-adaptive-questionnaire-v2])
-    end
-
-    it 'derives each contained Questionnaire from its versioned canonical, as the payer server suite checks' do
-      [options[:qp_response_template_fixture],
-       'resume_expired/parameters_questionnaire_resume_expired_changedsince.json'].each do |fixture_path|
-        expander.package_bundles(expanded_package(fixture_path)).each do |bundle|
-          response = bundle.entry.map(&:resource).grep(FHIR::QuestionnaireResponse).first
-          contained = response.contained.first
-
-          expect(contained.derivedFrom).to eq(["#{contained.url}|#{contained.version}"])
-        end
-      end
-    end
+  it 'links the stopped attestation to spec-123' do
+    expect(stopped_wait.verifies_requirements).to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-123'])
   end
 end

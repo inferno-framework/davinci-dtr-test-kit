@@ -23,13 +23,6 @@ module DaVinciDTRTestKit
   # - qp_single_use: (Optional) set to true if Inferno should return only one successful
   #   response to the $questionnaire-package operation during the interaction.
   #   If set, subsequent calls to the operation will return an OperationOutcome.
-  # - qp_changedsince_response_template_fixture: (Optional) set on an interaction wait test, to a
-  #   fixture path like qp_response_template_fixture. A $questionnaire-package request with
-  #   `changedsince`, made during that wait after Inferno returned a package in the workflow, gets a
-  #   response built from this template instead of the "nothing has changed" response. Questionnaires
-  #   in it marked with the expired-since-last-retrieval extension get an effectivePeriod.end between
-  #   the last package retrieval and the request. Only used with qp_response_template_fixture: with
-  #   qp_response_template_input, changedsince requests always get the "nothing has changed" response.
   # - interaction_message / interaction_attestation: (Optional, set at most one) customize the start
   #   of the interaction wait message (everything before the endpoint details). interaction_message
   #   is markdown with `%<continuation_url>s` where the link to continue belongs. interaction_attestation
@@ -38,7 +31,19 @@ module DaVinciDTRTestKit
   #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
   # - skip_if_attested_false: (Optional) set on an interaction wait test that continues an earlier
   #   wait in the same group, to the id of that earlier wait. The test skips instead of waiting
-  #   when the tester attested false to the earlier wait.
+  #   unless the earlier wait passed: when the tester attested false to it or stopped waiting in it
+  #   (both fail it), or it was skipped.
+  # - hide_endpoint_details: (Optional) set on an interaction wait test during which no requests are
+  #   expected, to leave the endpoints and authentication details out of its message.
+  # - qp_continue_on_request: (Optional) set on an interaction wait test to continue it as soon as
+  #   Inferno returns a Questionnaire package. The interaction_message can offer a link to stop
+  #   waiting with `%<stop_waiting_url>s`, which fails the test with a message saying so.
+  # - qp_expire_questionnaires: (Optional) set to true on an interaction wait test to expire every
+  #   Questionnaire Inferno returns during it as of the time the wait started
+  #   (Questionnaire.effectivePeriod.end). A $questionnaire-package request with a `changedsince`
+  #   at or before that time (or one that isn't an instant) gets the expired Questionnaires rather
+  #   than the "nothing has changed" response. Set it to :keep on a later wait in the same group to
+  #   keep the Questionnaires expired as of the same time.
   # - qp_response_template_*: (Required) one of the following must be set to specified
   #   to indicate the source of the template that Inferno will use to build for responses
   #   to $questionnaire-package operation requests. Templates come in the form of a FHIR
