@@ -922,6 +922,75 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     # informational outcome: Inferno's Questionnaires don't change during a session.
     # -------------------------------------------------------------------
 
+    context 'when the wait continues once the package is returned' do
+      let(:continue_test) do
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id :dtr_full_ehr_v220_qp_endpoint_spec_continue_test
+          input :qp_response_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            continue_after_questionnaire_package: true,
+            dtr_workflow_tag: nil
+          }
+        end
+      end
+      let(:packagebundle_template_json) do
+        FHIR::Parameters.new(
+          parameter: [
+            FHIR::Parameters::Parameter.new(
+              name: 'packagebundle',
+              resource: FHIR::Bundle.new(type: 'collection')
+            )
+          ]
+        ).to_json
+      end
+
+      def post_qp(body = valid_request_body)
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(server_endpoint, body, 'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => server_endpoint)
+      end
+
+      def wait_result(runnable)
+        results_repo.current_result_for_test_session(test_session.id, test_id: runnable.id)
+      end
+
+      it 'passes the waiting test when a Questionnaire package is returned' do
+        run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
+        post_qp
+
+        expect(last_response.status).to eq(200)
+        expect(wait_result(continue_test).result).to eq('pass')
+        expect(wait_result(continue_test).result_message)
+          .to eq('The DTR client retrieved the Questionnaire package.')
+      end
+
+      it 'keeps waiting when the response is an OperationOutcome' do
+        run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
+        post_qp(FHIR::OperationOutcome.new.to_json)
+
+        expect(last_response.status).to eq(400)
+        expect(wait_result(continue_test).result).to eq('wait')
+      end
+
+      it 'keeps waiting when the response has no package' do
+        run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
+        body = JSON.parse(valid_request_body)
+        body['parameter'] << { 'name' => 'changedsince', 'valueInstant' => '2026-11-04T20:30:04Z' }
+        post_qp(body.to_json)
+
+        expect(last_response.status).to eq(200)
+        expect(wait_result(continue_test).result).to eq('wait')
+      end
+
+      it 'keeps waiting when the option is not set' do
+        run(input_template_test, client_id:, qp_response_template: packagebundle_template_json)
+        post_qp
+
+        expect(last_response.status).to eq(200)
+        expect(wait_result(input_template_test).result).to eq('wait')
+      end
+    end
+
     context 'when the request includes changedsince' do
       let(:changedsince) { '2026-11-04T20:30:04Z' }
       let(:packagebundle_template_json) do

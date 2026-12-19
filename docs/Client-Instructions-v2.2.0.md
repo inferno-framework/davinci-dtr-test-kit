@@ -65,6 +65,44 @@ to display and interact with the Questionnaire. However, it can and does check
 the client's requests and Inferno's simulated responses for conformance to
 DTR profiles and requirements.
 
+The Standard Questionnaire group replaces this general confirmation with specific
+visual inspections, described below.
+
+## Standard Questionnaire Tests Execution
+
+The "Standard Questionnaire" group checks that the client can complete a standard
+(not adaptive) Questionnaire. It must be executed after the group "1 Client
+Registration". Inferno always returns its Standard Questionnaire, which
+has five questions, each labeled with what it demonstrates:
+1. **Last Name (pre-populated)**: required, pre-populated with the patient's last name using
+   an `initialExpression`.
+2. **First Name (choose from candidates)**: required, offers the patient's given names as
+   candidates using a `candidateExpression`.
+3. **Full Name (calculated)**: read-only, calculated from the first and last name answers using
+   a `calculatedExpression`.
+4. **Add a Comment?**: enables the next question when answered yes.
+5. **Comment (required when enabled, at least 5 characters)**: required once it is enabled, with a
+   minimum length of 5 characters.
+
+All expressions are FHIRPath, so no CQL Libraries are needed. Testers must launch DTR for a
+Patient that has a recorded first (given) and last name.
+
+In the first "User Action Required" dialog, testers launch DTR so that the client retrieves the
+Questionnaire. Inferno continues automatically as soon as it returns the Questionnaire. Testers
+then keep the form open and, in four visual inspection dialogs, follow the steps given and
+confirm, true or false, that:
+1. Last Name was pre-populated and the patient's given names were offered as First Name
+   candidates.
+2. Full Name was calculated when a First Name candidate was chosen, and updated when a different
+   first name was typed in.
+3. Comment was displayed when Add a Comment? was answered yes and hidden when it was answered no.
+4. Comment was flagged while it was empty or shorter than 5 characters, the form could not be
+   marked as complete until it was valid, and the DTR client then let the user mark the form as
+   complete rather than doing so automatically.
+
+Reporting that the DTR client did not behave as expected fails only that test, and Inferno still
+evaluates the `$questionnaire-package` request and response.
+
 ## Pre-populated Answers and Answer Origin Tests Execution
 
 Group "2.3 Pre-populated Answers and Answer Origin" checks that the client can

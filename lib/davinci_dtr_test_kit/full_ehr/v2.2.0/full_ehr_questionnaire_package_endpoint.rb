@@ -61,12 +61,28 @@ module DaVinciDTRTestKit
       end
 
       def update_result
-        return unless UDAPSecurityTestKit::MockUDAPServer.request_has_expired_token?(request)
+        if UDAPSecurityTestKit::MockUDAPServer.request_has_expired_token?(request)
+          UDAPSecurityTestKit::MockUDAPServer.update_response_for_expired_token(response, 'Bearer token')
+          return
+        end
 
-        UDAPSecurityTestKit::MockUDAPServer.update_response_for_expired_token(response, 'Bearer token')
+        continue_after_package_returned
       end
 
       private
+
+      # A wait that only needs the client to retrieve the Questionnaire (option
+      # `continue_after_questionnaire_package`) passes, and the test run continues, as soon as Inferno
+      # returns a Questionnaire package. Responses without a package, such as an OperationOutcome or
+      # the `changedsince` "nothing has changed" response, leave the test waiting.
+      def continue_after_package_returned
+        return unless test.config.options[:continue_after_questionnaire_package]
+        return unless response_body.is_a?(FHIR::Parameters) &&
+                      response_body.parameter.any? { |param| param.name == 'packagebundle' }
+
+        results_repo.update(result.id, result: 'pass',
+                                       result_message: 'The DTR client retrieved the Questionnaire package.')
+      end
 
       # ***********************************************************************
       # Response Body
