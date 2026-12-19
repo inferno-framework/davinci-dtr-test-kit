@@ -163,7 +163,7 @@ controlled by the following inputs present on each group associated with a quest
   with the `resourceType` to make the instances available at the `[server base url]/[resourceType]/[id]`.
 
 Each questionnaire workflow group description includes a link to the questionnaire package that Inferno will return
-(e.g., [here](https://github.com/inferno-framework/davinci-dtr-test-kit/blob/main/lib/davinci_dtr_test_kit/fixtures/dinner_static/questionnaire_dinner_order_static.json))
+(e.g., [here](https://github.com/inferno-framework/davinci-dtr-test-kit/blob/main/lib/davinci_dtr_test_kit/full_ehr/fixtures/dinner_static/questionnaire_dinner_order_static.json))
 where you can find `id` and `url` values and any other details needed to determine what inputs
 will allow the app under test to work with that questionnaire. Note additionally that Inferno will always
 return that questionnaire in response to `$questionnaire-package` requests made during that test.
