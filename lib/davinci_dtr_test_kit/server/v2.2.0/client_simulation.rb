@@ -15,13 +15,68 @@ module DaVinciDTRTestKit
         find_and_expand_value_sets(package_bundles, fhir_base_url)
 
         adaptive_questionnaire_details =
-          extract_adaptive_questionnaires(package_bundles, questionnaire_response_templates)
+          if resumed_without_package?(questionnaire_package_request_parameters, qp_response, package_bundles)
+            resumed_adaptive_questionnaires(questionnaire_response_templates)
+          else
+            extract_adaptive_questionnaires(package_bundles, questionnaire_response_templates)
+          end
         adaptive_questionnaire_details.each do |detail|
           request_adaptive_questionnaire_using_next_question(detail, fhir_base_url)
         end
       end
 
       private
+
+      #########################################################################
+      # Resuming a saved form
+      #########################################################################
+
+      # A request with `changedsince` resumes a saved form. When the server responds without a
+      # package (nothing has changed), there's no package QuestionnaireResponse to continue from.
+      def resumed_without_package?(parameters, qp_response, package_bundles)
+        package_bundles.empty? &&
+          qp_response.status.to_s.starts_with?('2') &&
+          parameters.parameter.any? { |param| param.name == 'changedsince' }
+      end
+
+      # The saved form to resume is each template whose contained Questionnaire is adaptive: the
+      # contained Questionnaire holds the items already received, and the template's answers to
+      # those items are sent. Answers to later items are added as the server returns them.
+      def resumed_adaptive_questionnaires(questionnaire_response_templates)
+        resumed = (questionnaire_response_templates || []).filter_map do |template|
+          questionnaire = extract_contained_questionnaire(template)
+          next unless adaptive_questionnaire?(questionnaire)
+
+          { questionnaire:, questionnaire_response: saved_form(template, questionnaire), template: }
+        end
+        if resumed.empty?
+          add_message('info', 'The $questionnaire-package response to the `changedsince` request had no package, ' \
+                              'and no QuestionnaireResponse template has an adaptive contained Questionnaire to ' \
+                              'resume, so no $next-question requests were sent.')
+        end
+        resumed
+      end
+
+      def saved_form(template, questionnaire)
+        form = in_progress_form(template)
+        form.item = received_items(form.item, item_list(questionnaire))
+        form
+      end
+
+      def received_items(items, received_link_ids)
+        items.select { |item| received_link_ids.include?(item.linkId) }.each do |item|
+          item.item = received_items(item.item, received_link_ids)
+          item.answer.each { |answer| answer.item = received_items(answer.item, received_link_ids) }
+        end
+      end
+
+      # A copy of the template with status `in-progress`, so that Inferno makes another $next-question
+      # call for the server to say whether the form is complete. A template may list the form as completed.
+      def in_progress_form(template)
+        form = FHIR::QuestionnaireResponse.new(template.to_hash)
+        form.status = 'in-progress'
+        form
+      end
 
       #########################################################################
       # $questionnaire-package request and response processing
@@ -185,7 +240,7 @@ module DaVinciDTRTestKit
           entry.resource.is_a?(FHIR::QuestionnaireResponse)
         end&.resource
         unless questionnaire_response.present?
-          questionnaire_response = template.dup
+          questionnaire_response = in_progress_form(template)
           questionnaire_response.item = []
         end
 

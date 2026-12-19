@@ -71,7 +71,7 @@
                   ],
                   "linkId": "first-name",
                   "text": "First Name (choose from candidates)",
-                  "type": "open-choice",
+                  "type": "string",
                   "required": true
                 },
                 {
@@ -95,8 +95,14 @@
                   "type": "boolean"
                 },
                 {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/minLength",
+                      "valueInteger": 5
+                    }
+                  ],
                   "linkId": "comment",
-                  "text": "Comment (required when enabled)",
+                  "text": "Comment (required when enabled, at least 5 characters)",
                   "type": "string",
                   "required": true,
                   "enableWhen": [

@@ -26,16 +26,15 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowStandard do # rubocop:di
     item.extension.find { |extension| extension.url.end_with?("sdc-questionnaire-#{extension_name}") }&.value
   end
 
-  it 'keeps the standard interaction, rendering attestation, and package checks, then adds the behavior attestations' do
-    expect(mounted_group.groups.map(&:title))
-      .to eq(['Interaction', '$questionnaire-package', 'Standard Questionnaire Behavior'])
+  it 'retrieves the Questionnaire and then asks for the visual inspections in the Interaction group' do
+    expect(mounted_group.groups.map(&:title)).to eq(['Interaction', '$questionnaire-package'])
     expect(mounted_group.groups.first.tests.map { |test| test.id.to_s.split('-').last })
-      .to eq(%w[dtr_full_ehr_v220_standard_interaction_wait dtr_full_ehr_v220_ui_display_and_interaction])
-    expect(mounted_group.groups.last.tests.map { |test| test.id.to_s.split('-').last })
-      .to eq(%w[dtr_full_ehr_v220_standard_expression_population_attestation
-                dtr_full_ehr_v220_standard_validation_flagged_attestation
-                dtr_full_ehr_v220_standard_form_updates_attestation
-                dtr_full_ehr_v220_standard_user_marks_complete_attestation])
+      .to eq(%w[dtr_full_ehr_v220_standard_interaction_wait
+                dtr_full_ehr_v220_standard_inspect_population
+                dtr_full_ehr_v220_standard_inspect_calculation
+                dtr_full_ehr_v220_standard_inspect_enable_when
+                dtr_full_ehr_v220_standard_inspect_completion])
+    expect(mounted_group.groups.first.tests.drop(1).map(&:visual_inspection?)).to all(be(true))
   end
 
   it "uses Inferno's Standard Questionnaire rather than tester-provided templates" do
@@ -44,26 +43,21 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowStandard do # rubocop:di
     expect(mounted_group.inputs).to be_empty
   end
 
-  it 'links the interaction wait to the requirement to support standard Questionnaires' do
-    expect(wait_test.verifies_requirements).to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-16'])
+  it 'continues automatically once the Questionnaire package is returned' do
+    expect(wait_test.config.options[:continue_after_questionnaire_package]).to be(true)
+    expect(wait_test.title).to eq('Retrieve the Standard Questionnaire')
+    expect(wait_test.verifies_requirements).to be_empty
   end
 
-  it 'gives the tester the steps to follow and asks them to attest true or false to having followed them' do
+  it 'asks the tester to launch DTR, without an attestation' do
     result = run(wait_test, { client_id: 'standard_group_spec_client_id' })
 
     expect(result.result).to eq('wait'), result.result_message
     expect(result.result_message)
-      .to start_with("Inferno will wait while the tester uses the DTR client to complete Inferno's Standard")
-    expect(result.result_message).to include('**Add a Comment?**: answer yes')
-    expect(result.result_message).to include(
-      "I attest that Inferno's Standard Questionnaire was completed and saved to the EHR following the steps " \
-      'described above.'
-    )
-    token = 'token=standard_group_spec_client_id'
-    expect(result.result_message)
-      .to match(%r{\[Click here\]\(\S+/resume_pass\?#{token}\) if the above statement is \*\*true\*\*})
-    expect(result.result_message)
-      .to match(%r{\[Click here\]\(\S+/resume_fail\?#{token}\) if the above statement is \*\*false\*\*})
+      .to start_with("Inferno will wait while the tester uses the DTR client to retrieve Inferno's Standard")
+    expect(result.result_message).to include('Inferno continues automatically once it returns the Questionnaire.')
+    expect(result.result_message).to match(%r{\[click here\]\(\S+/resume_pass\?token=standard_group_spec_client_id\)})
+    expect(result.result_message).to_not include('I attest that')
   end
 
   it 'returns a standard Questionnaire with no meta.profile and a starting QuestionnaireResponse' do
@@ -90,9 +84,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowStandard do # rubocop:di
     expect(items['full-name'].readOnly).to be(true)
   end
 
+  it 'asks for every name as a string, including the one with candidates' do
+    expect(questionnaire.item.map(&:type)).to eq(%w[string string string boolean string])
+  end
+
   it 'has required items to validate, including one that is only enabled by another answer' do
     items = questionnaire.item.index_by(&:linkId)
     expect(items.values.select(&:required).map(&:linkId)).to eq(%w[last-name first-name comment])
+
+    min_length = items['comment'].extension.find { |extension| extension.url.end_with?('/minLength') }
+    expect(min_length.valueInteger).to eq(5)
 
     enable_when = items['comment'].enableWhen.first
     expect(enable_when.question).to eq('add-comment')

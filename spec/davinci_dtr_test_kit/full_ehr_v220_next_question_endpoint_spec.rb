@@ -404,7 +404,80 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
       expect(last_response.status).to eq(400)
       parsed = JSON.parse(last_response.body)
       expect(parsed['resourceType']).to eq('OperationOutcome')
-      expect(parsed['issue'].first['details']['text']).to include('not returned by $questionnaire-package')
+      expect(parsed['issue'].first['details']['text'])
+        .to include('was not returned by an earlier $questionnaire-package request')
+    end
+
+    context 'when a later wait resumes a Questionnaire packaged during an earlier wait' do
+      # Two waits of the same workflow, as in the Resume a Questionnaire group.
+      def resume_wait_test(test_id, workflow_tag:)
+        Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
+          id test_id
+          input :qp_response_template, optional: true
+          input :nq_questionnaire_template, optional: true
+          config options: {
+            qp_response_template_input: 'qp_response_template',
+            nq_questionnaire_template_input: 'nq_questionnaire_template',
+            dtr_workflow_tag: workflow_tag,
+            dtr_sub_workflow_tag: "#{test_id}_tag"
+          }
+        end
+      end
+
+      def run_wait(test_class)
+        run(test_class, client_id:,
+                        qp_response_template: adaptive_questionnaire_package_json,
+                        nq_questionnaire_template: valid_nq_questionnaire_template_json)
+      end
+
+      # The package is returned during the first wait; the $next-question request comes during the second.
+      # Test ids differ by setting: the endpoint looks the waiting test up by id, and the test repository
+      # keeps the first class registered under an id.
+      def package_then_resume(workflow_tag:, resume_workflow_tag: workflow_tag)
+        suffix = workflow_tag ? 'workflow' : 'no_workflow'
+        resume_suffix = resume_workflow_tag == workflow_tag ? suffix : 'other_workflow'
+        first_wait = run_wait(resume_wait_test(:"dtr_full_ehr_v220_nq_endpoint_spec_resume_first_#{suffix}",
+                                               workflow_tag:))
+        post_qp_with_token
+        Inferno::Repositories::TestRuns.new.mark_as_done(first_wait.test_run_id)
+        run_wait(resume_wait_test(:"dtr_full_ehr_v220_nq_endpoint_spec_resume_second_#{resume_suffix}",
+                                  workflow_tag: resume_workflow_tag))
+        post_nq_with_token
+      end
+
+      it 'accepts the Questionnaire when both waits have the same dtr_workflow_tag' do
+        package_then_resume(workflow_tag: 'resume_flow')
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)['resourceType']).to eq('QuestionnaireResponse')
+      end
+
+      it 'tags the request with the dtr_sub_workflow_tag of the waiting test' do
+        package_then_resume(workflow_tag: 'resume_flow')
+
+        tagged = requests_repo.tagged_requests(
+          test_session.id,
+          [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'resume_flow',
+           'dtr_full_ehr_v220_nq_endpoint_spec_resume_second_workflow_tag']
+        )
+        expect(tagged.length).to eq(1)
+      end
+
+      it 'rejects the Questionnaire when it was packaged in a different dtr_workflow_tag' do
+        package_then_resume(workflow_tag: 'resume_flow', resume_workflow_tag: 'other_flow')
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
+      end
+
+      it 'rejects the Questionnaire when the waits have no dtr_workflow_tag' do
+        package_then_resume(workflow_tag: nil)
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body)['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
+      end
     end
 
     it 'returns 400 with OperationOutcome when the questionnaire from $questionnaire-package is not adaptive' do
@@ -1631,7 +1704,8 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
         expect(last_response.status).to eq(400)
         parsed = JSON.parse(last_response.body)
         expect(parsed['resourceType']).to eq('OperationOutcome')
-        expect(parsed['issue'].first['details']['text']).to include('not returned by $questionnaire-package')
+        expect(parsed['issue'].first['details']['text'])
+          .to include('was not returned by an earlier $questionnaire-package request')
       end
     end
 

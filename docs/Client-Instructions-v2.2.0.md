@@ -65,6 +65,9 @@ to display and interact with the Questionnaire. However, it can and does check
 the client's requests and Inferno's simulated responses for conformance to
 DTR profiles and requirements.
 
+The Standard Questionnaire group replaces this general confirmation with specific
+visual inspections, described below.
+
 ## Standard Questionnaire Tests Execution
 
 The "Standard Questionnaire" group checks that the client can complete a standard
@@ -78,22 +81,27 @@ has five questions, each labeled with what it demonstrates:
 3. **Full Name (calculated)**: read-only, calculated from the first and last name answers using
    a `calculatedExpression`.
 4. **Add a Comment?**: enables the next question when answered yes.
-5. **Comment (required when enabled)**: required, but only once it is enabled.
+5. **Comment (required when enabled, at least 5 characters)**: required once it is enabled, with a
+   minimum length of 5 characters.
 
 All expressions are FHIRPath, so no CQL Libraries are needed. Testers must launch DTR for a
 Patient that has a recorded first (given) and last name.
 
-In the "User Action Required" dialog, testers retrieve the Questionnaire, review how it loaded,
-choose a first name from the candidates, change the last name, clear it, and enter it again,
-answer yes to Add a Comment? and fill in the comment, then mark the form as complete and save
-it. To continue, they attest, true or false, that these steps were followed. Attesting false
-fails that test and Inferno still evaluates the rest. Inferno then asks testers to confirm the
-standard rendering and storage statements and, separately, that:
-1. Last Name, the First Name candidates, and Full Name were populated when the form loaded.
-2. Required items without an answer were flagged while the form was being filled out.
-3. Full Name was recalculated, Comment was enabled, and validation flags appeared and went
-   away as answers changed.
-4. The DTR client let the user mark the form as complete and did not do so automatically.
+In the first "User Action Required" dialog, testers launch DTR so that the client retrieves the
+Questionnaire. Inferno continues automatically as soon as it returns the Questionnaire. Testers
+then keep the form open and, in four visual inspection dialogs, follow the steps given and
+confirm, true or false, that:
+1. Last Name was pre-populated and the patient's given names were offered as First Name
+   candidates.
+2. Full Name was calculated when a First Name candidate was chosen, and updated when a different
+   first name was typed in.
+3. Comment was displayed when Add a Comment? was answered yes and hidden when it was answered no.
+4. Comment was flagged while it was empty or shorter than 5 characters, the form could not be
+   marked as complete until it was valid, and the DTR client then let the user mark the form as
+   complete rather than doing so automatically.
+
+Reporting that the DTR client did not behave as expected fails only that test, and Inferno still
+evaluates the `$questionnaire-package` request and response.
 
 ## Pre-populated Answers and Answer Origin Tests Execution
 
@@ -124,6 +132,36 @@ From the $next-question request that completed the Questionnaire, Inferno checks
 the `information-origin` source is `auto-client` for Last Name, `override` for Preferred
 First Name, and `manual` for New Information, and that the two answers the user entered
 have an `author` with a `practitioner` reference identifying the user.
+
+## Resume a Questionnaire Tests Execution
+
+Group "2.4 Resume a Questionnaire" checks that the client can save an in-progress
+QuestionnaireResponse and resume it later. It must be executed after the group
+"1 Client Registration". Inferno always returns its Resume Questionnaire, an adaptive
+Questionnaire with three required questions. Inferno returns each question through
+$next-question once the previous one is answered.
+
+Inferno displays two "User Action Required" dialogs:
+1. In the first, testers retrieve the Questionnaire and answer question 1, which gets
+   question 2. Without answering question 2, they save the in-progress
+   QuestionnaireResponse and close DTR.
+2. In the second, testers relaunch DTR from the saved QuestionnaireResponse. The
+   client should call $questionnaire-package with the `changedsince` parameter,
+   and Inferno responds that nothing has changed. Testers then answer question 2,
+   which gets question 3, answer question 3, and save the completed
+   QuestionnaireResponse.
+
+In each dialog, testers attest whether they completed the step as described. Attesting
+false fails that test, and Inferno still checks the requests made. If testers attest
+false in the first dialog, there is nothing to resume, so Inferno skips the second.
+
+Inferno then asks testers to confirm the same points as in groups 2.1 and 2.2.
+
+From the $next-question requests, Inferno checks that question 1 was answered before
+saving and question 2 was not, and that after resuming, the requests still carried the
+answer to question 1 and the QuestionnaireResponse was completed. Inferno also checks
+that the resumed $questionnaire-package request included a valid `changedsince`
+timestamp.
 
 ## Error Handling Tests Execution
 
