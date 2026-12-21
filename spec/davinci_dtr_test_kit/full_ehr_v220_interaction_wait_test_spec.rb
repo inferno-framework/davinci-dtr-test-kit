@@ -361,4 +361,79 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(result.result_message).to include("expected one test in the same group with id 'no_such_wait', found 0")
     end
   end
+
+  describe 'config.options[:skip_unless_questionnaire_returned]' do
+    def wait_after(group_id, earlier_sub_tag:, expired:)
+      base_id = :"#{group_id}_wait_base"
+      tests_repo = Inferno::Repositories::Tests.new
+      tests_repo.insert(Class.new(described_class) { id base_id }) unless tests_repo.exists?(base_id.to_s)
+      group = Class.new(Inferno::TestGroup) do
+        id group_id
+        test from: base_id, id: :earlier_wait do
+          config options: { dtr_sub_workflow_tag: earlier_sub_tag }
+        end
+        test from: base_id, id: :later_wait do
+          config options: { skip_unless_questionnaire_returned: { wait: :earlier_wait, expired: } }
+        end
+      end
+      groups_repo = Inferno::Repositories::TestGroups.new
+      groups_repo.insert(group) unless groups_repo.exists?(group.id.to_s)
+      group.tests.last
+    end
+
+    def package_request(sub_tag, expires: nil)
+      questionnaire = { resourceType: 'Questionnaire', url: 'http://example.org/Questionnaire/q', status: 'draft' }
+      questionnaire[:effectivePeriod] = { end: expires } if expires
+      repo_create(
+        :request,
+        direction: 'incoming',
+        url: 'http://example.org/fhir/Questionnaire/$questionnaire-package',
+        test_session_id: test_session.id,
+        result: repo_create(:result, test_session_id: test_session.id),
+        response_body: { resourceType: 'Parameters',
+                         parameter: [{ name: 'packagebundle',
+                                       resource: { resourceType: 'Bundle', type: 'collection',
+                                                   entry: [{ resource: questionnaire }] } }] }.to_json,
+        status: 200,
+        tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, sub_tag]
+      )
+    end
+
+    it 'waits when the earlier wait returned an expired Questionnaire and one is required' do
+      later = wait_after(:skip_unless_expired_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_earlier', expires: '2026-12-17T18:00:00.000Z')
+
+      expect(run(later, { client_id: }).result).to eq('wait')
+    end
+
+    it 'does not list the earlier wait\'s requests under the waiting test' do
+      later = wait_after(:skip_unless_no_listing_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_earlier', expires: '2026-12-17T18:00:00.000Z')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('wait')
+      expect(Inferno::Repositories::Results::Model[result.id].requests).to be_empty
+    end
+
+    it 'skips when the only expired Questionnaire was returned during another wait' do
+      later = wait_after(:skip_unless_other_wait_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_other', expires: '2026-12-17T18:00:00.000Z')
+      package_request('spec_earlier')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('got an expired Questionnaire from Inferno.')
+    end
+
+    it 'errors with an implementation message when the earlier wait has no sub workflow tag' do
+      later = wait_after(:skip_unless_no_tag_spec_group, earlier_sub_tag: nil, expired: false)
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include('sets no dtr_sub_workflow_tag to find its requests by')
+    end
+  end
 end

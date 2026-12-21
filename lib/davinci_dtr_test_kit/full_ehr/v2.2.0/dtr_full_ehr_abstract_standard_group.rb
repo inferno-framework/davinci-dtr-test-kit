@@ -30,6 +30,12 @@ module DaVinciDTRTestKit
   #   wait in the same group, to the id of that earlier wait. The test skips instead of waiting
   #   unless the earlier wait passed: when the tester attested false to it or stopped waiting in it
   #   (both fail it), or it was skipped.
+  # - skip_unless_questionnaire_returned: (Optional) set on an interaction wait test that needs a
+  #   Questionnaire Inferno returned during an earlier wait in the same group, to a Hash with `wait`,
+  #   the id of that earlier wait, and `expired`, true if the Questionnaire must have been returned
+  #   expired (Questionnaire.effectivePeriod.end). The test skips instead of waiting unless a
+  #   $questionnaire-package request made during that wait got one. The earlier wait must set a
+  #   dtr_sub_workflow_tag.
   # - hide_endpoint_details: (Optional) set on an interaction wait test during which no requests are
   #   expected, to leave the endpoints and authentication details out of its message.
   # - qp_continue_on_request: (Optional) set on an interaction wait test to continue it as soon as

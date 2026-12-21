@@ -139,17 +139,21 @@ Inferno displays four "User Action Required" dialogs:
 1. In the first, testers launch DTR. Inferno returns the Expiring Questionnaire and
    continues as soon as it has.
 2. In the second, testers answer question 1 and, without answering question 2, save the
-   in-progress QuestionnaireResponse and close DTR. They attest whether they did.
+   in-progress QuestionnaireResponse and close DTR. They attest whether they did. They don't
+   relaunch DTR yet: until the third dialog opens, the Questionnaire hasn't expired.
 3. Inferno expires the Questionnaire when the third dialog opens. Testers relaunch DTR from
    the saved QuestionnaireResponse, and Inferno returns the Questionnaire with an
    `effectivePeriod` that ended when the dialog opened, and continues as soon as it has.
 4. In the fourth, testers attest that the client told them the Questionnaire and its
    recorded answers had expired, and that the saved QuestionnaireResponse can no longer be
-   continued.
+   continued. Inferno keeps responding to requests during this dialog, such as
+   $log-questionnaire-errors.
 
 The first and third dialogs have a link to stop waiting if the client can't make the
 request, which fails that test. When a step fails or is skipped, Inferno skips the
-dialogs after it.
+dialogs after it. Inferno also skips the second and third dialogs if it didn't return the
+Expiring Questionnaire in the first, and the fourth if it didn't return the expired
+Questionnaire in the third.
 
 Once Inferno has expired the Questionnaire, it returns it to any $questionnaire-package
 request, unless the request's `changedsince` is after the expiry: then Inferno responds

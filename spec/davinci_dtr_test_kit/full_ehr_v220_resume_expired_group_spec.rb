@@ -1,7 +1,11 @@
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/resume_expired/dtr_full_ehr_workflow_resume_expired_group'
+require_relative 'resume_expired_requests_context'
 
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # rubocop:disable RSpec/SpecFilePathFormat
+  include_context 'with resume expired requests'
+
   let(:suite_id) { 'dtr_full_ehr_v220' }
+  let(:workflow_tag) { 'resume_expired' }
   let(:client_id) { 'resume_expired_group_spec_client_id' }
   let(:inputs) { { client_id: } }
   let(:retrieve_wait) { group_test('dtr_full_ehr_v220_resume_expired_retrieve_wait') }
@@ -52,6 +56,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
     it "continues the #{wait_name} on request, with a link to stop waiting and the endpoints" do
       wait_test = public_send(wait_name)
       create_result(save_wait, 'pass')
+      retrieved(workflow_tag:)
       expect(wait_test.config.options[:qp_continue_on_request]).to be(true)
 
       result = run(wait_test, inputs)
@@ -66,18 +71,67 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
     end
   end
 
-  %w[save_wait stopped_wait].each do |wait_name|
-    it "asks for true or false in the #{wait_name}, without the endpoints" do
+  { 'save_wait' => false, 'stopped_wait' => true }.each do |wait_name, shows_endpoints|
+    it "asks for true or false in the #{wait_name}, #{shows_endpoints ? 'with' : 'without'} the endpoints" do
       create_result(retrieve_wait, 'pass')
       create_result(resume_wait, 'pass')
+      retrieved(workflow_tag:)
+      resumed(package_response(expires: expiry), workflow_tag:)
 
       result = run(public_send(wait_name), inputs)
 
       expect(result.result).to eq('wait')
       expect(result.result_message).to match(%r{\S+/resume_pass\?token=#{client_id}\) if the above statement is})
       expect(result.result_message).to match(%r{\S+/resume_fail\?token=#{client_id}\) if the above statement is})
-      expect(result.result_message).to_not include('### Endpoints')
+      expect(result.result_message.include?('### Endpoints')).to be(shows_endpoints)
     end
+  end
+
+  it 'lists the log questionnaire errors endpoint in the stopped wait' do
+    create_result(resume_wait, 'pass')
+    resumed(package_response(expires: expiry), workflow_tag:)
+
+    result = run(stopped_wait, inputs)
+
+    expect(result.result_message).to include('Log Questionnaire Errors Operation:')
+    expect(result.result_message).to include('`$log-questionnaire-errors`.')
+  end
+
+  %w[save_wait resume_wait].each do |wait_name|
+    it "skips the #{wait_name} when no request in the first step got the unexpired Questionnaire" do
+      create_result(retrieve_wait, 'pass')
+      create_result(save_wait, 'pass')
+      retrieved(unchanged_response, workflow_tag:)
+      retrieved(package_response(expires: expiry), workflow_tag:)
+
+      result = run(public_send(wait_name), inputs)
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message)
+        .to eq("Skipped because no $questionnaire-package request made during 'Retrieve the Questionnaire' got " \
+               'a Questionnaire that had not expired from Inferno.')
+    end
+  end
+
+  it 'only counts first-step requests of this group for the save wait' do
+    create_result(retrieve_wait, 'pass')
+    retrieved
+
+    expect(run(save_wait, inputs).result).to eq('skip')
+  end
+
+  it 'skips the stopped wait when no request in the resume step got the expired Questionnaire' do
+    create_result(resume_wait, 'pass')
+    retrieved(workflow_tag:)
+    resumed(unchanged_response, workflow_tag:)
+    resumed(package_response, workflow_tag:)
+
+    result = run(stopped_wait, inputs)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message)
+      .to eq("Skipped because no $questionnaire-package request made during 'Relaunch DTR from the saved " \
+             "QuestionnaireResponse' got an expired Questionnaire from Inferno.")
   end
 
   it 'expires the Questionnaires from the resume wait on, keeping the expiry time in the stopped wait' do
@@ -90,6 +144,12 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
 
   it 'keeps the expired Questionnaires out of the Questionnaire must support tests' do
     expect(described_class.config.options[:dtr_exclude_from_questionnaire_must_support]).to be(true)
+  end
+
+  it 'tells the tester not to relaunch DTR during the save step, and tags requests made then' do
+    expect(save_wait.config.options[:dtr_sub_workflow_tag]).to eq(DaVinciDTRTestKit::RESUME_DURING_PAUSE_TAG)
+    expect(save_wait.config.options[:interaction_attestation][:instructions])
+      .to include("Don't relaunch DTR yet")
   end
 
   it 'tags the requests of each request wait so the two can be told apart' do
@@ -124,6 +184,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowResumeExpired do # ruboc
 
   it 'waits in the stopped wait when the expired Questionnaire was returned' do
     create_result(resume_wait, 'pass')
+    resumed(package_response(expires: expiry), workflow_tag:)
 
     expect(run(stopped_wait, inputs).result).to eq('wait')
   end

@@ -2,6 +2,8 @@ require 'erb'
 require 'time'
 require_relative '../../descriptions'
 require_relative '../../../urls'
+require_relative '../../../tags'
+require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 require_relative '../next_question_template_questionnaires'
 require_relative '../package_questionnaire_templates'
 require_relative '../../fixture_loader'
@@ -13,6 +15,7 @@ module DaVinciDTRTestKit
     include NextQuestionTemplateQuestionnaires
     include PackageQuestionnaireTemplates
     include ShortCircuitInteractionVerification
+    include QuestionnaireHelper
 
     id :dtr_full_ehr_v220_interaction_wait
     title 'Retrieve and complete Questionnaire(s)'
@@ -76,6 +79,7 @@ module DaVinciDTRTestKit
 
     run do
       skip_if_earlier_wait_attested_false
+      skip_unless_questionnaire_returned
       clear_short_circuit_flag
       unless run_tests?
         short_circuit_validation_tests(:pass)
@@ -213,6 +217,42 @@ module DaVinciDTRTestKit
       # In a chain of waits, a skipped earlier wait means the one before it was not completed.
       skip_if earlier_result&.result == 'skip',
               "Skipped because the previous step, '#{earlier_wait.title}', was skipped."
+    end
+
+    # A wait that relies on Inferno having returned a Questionnaire during an earlier wait in the same
+    # group (option `skip_unless_questionnaire_returned`, a Hash with `wait`, the id of that earlier
+    # wait, and `expired`, true if the Questionnaire must have been returned expired) skips when no
+    # $questionnaire-package request made during that wait got one. The earlier wait must set a
+    # dtr_sub_workflow_tag, so that its requests can be told apart.
+    def skip_unless_questionnaire_returned
+      required = config.options[:skip_unless_questionnaire_returned]
+      return if required.blank?
+
+      earlier_wait = earlier_wait_test(required[:wait].to_s)
+      expired = required[:expired] == true
+      returned = questionnaires_returned_during(earlier_wait).any? do |questionnaire|
+        questionnaire.effectivePeriod&.end.present? == expired
+      end
+      skip_if !returned,
+              "Skipped because no $questionnaire-package request made during '#{earlier_wait.title}' got " \
+              "#{expired ? 'an expired Questionnaire' : 'a Questionnaire that had not expired'} from Inferno."
+    end
+
+    def questionnaires_returned_during(earlier_wait)
+      sub_workflow_tag = earlier_wait.config.options[:dtr_sub_workflow_tag]
+      if sub_workflow_tag.blank?
+        raise Inferno::Exceptions::TestSuiteImplementationException.new(
+          'skip_unless_questionnaire_returned option',
+          "the wait '#{earlier_wait.id}' sets no dtr_sub_workflow_tag to find its requests by"
+        )
+      end
+
+      # Read without load_tagged_requests, which would list the earlier wait's requests under this one.
+      tags = [QUESTIONNAIRE_PACKAGE_TAG, config.options[:dtr_workflow_tag], sub_workflow_tag].compact
+      earlier_requests = Inferno::Repositories::Requests.new.tagged_requests(test_session_id, tags)
+      parsed_operation_bodies(earlier_requests)
+        .select { |_request, parameters| parameters.is_a?(FHIR::Parameters) }
+        .flat_map { |_request, parameters| questionnaires_from_questionnaire_package_output_parameters(parameters) }
     end
 
     def earlier_wait_failed_message(earlier_wait)

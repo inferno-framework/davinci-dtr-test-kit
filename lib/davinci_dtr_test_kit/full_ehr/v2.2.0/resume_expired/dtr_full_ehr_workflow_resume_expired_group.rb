@@ -54,6 +54,9 @@ module DaVinciDTRTestKit
       If the DTR client can't retrieve the Questionnaire, [click here](%<stop_waiting_url>s) to stop waiting.
     LINK
 
+    # The save and resume steps need the Expiring Questionnaire, unexpired, from the first step.
+    RETURNED_BEFORE_EXPIRY = { wait: :dtr_full_ehr_v220_resume_expired_retrieve_wait, expired: false }.freeze
+
     interaction_group, = groups
 
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
@@ -85,18 +88,24 @@ module DaVinciDTRTestKit
       title 'Partially complete and save the Questionnaire'
       description %(
         The tester answers question 1 of the Expiring Questionnaire, saves the in-progress
-        QuestionnaireResponse, and closes DTR. If Inferno did not return the Questionnaire in the
-        previous step, this test is skipped.
+        QuestionnaireResponse, and closes DTR. If the tester stopped waiting in the previous step, or
+        Inferno did not return the Expiring Questionnaire during it, this test is skipped.
       )
       config(
         options: {
+          # Requests made here come too early: the Questionnaire expires only in the next step.
+          dtr_sub_workflow_tag: RESUME_DURING_PAUSE_TAG,
           skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_retrieve_wait,
+          skip_unless_questionnaire_returned: RETURNED_BEFORE_EXPIRY,
           hide_endpoint_details: true,
           interaction_attestation: {
             instructions: <<~INSTRUCTIONS,
               In the DTR client, do **not** complete the Expiring Questionnaire:
               - Answer question 1.
               - Without answering question 2, save the draft response and close the DTR session.
+
+              Don't relaunch DTR yet: you'll resume the saved response in the next step, after Inferno
+              has expired the Questionnaire.
             INSTRUCTIONS
             statement: 'question 1 was answered, the in-progress response was saved without an ' \
                        'answer to question 2, and the DTR session was closed.'
@@ -112,12 +121,14 @@ module DaVinciDTRTestKit
         Inferno expires the Expiring Questionnaire when this test starts, then acts as a Payer DTR
         Server while the tester relaunches DTR from the saved QuestionnaireResponse, and continues as
         soon as it has returned the expired Questionnaire. If the tester attested that the previous
-        step was not completed, there is nothing to resume, so this test is skipped.
+        step was not completed, or Inferno did not return the Expiring Questionnaire when DTR was first
+        launched, there is nothing to resume, so this test is skipped.
       )
       config(
         options: {
           dtr_sub_workflow_tag: RESUME_AFTER_PAUSE_TAG,
           skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_save_wait,
+          skip_unless_questionnaire_returned: RETURNED_BEFORE_EXPIRY,
           qp_continue_on_request: true,
           qp_expire_questionnaires: true,
           interaction_message: <<~MESSAGE
@@ -139,13 +150,16 @@ module DaVinciDTRTestKit
       description %(
         The tester confirms that the DTR client recognized that the Questionnaire had expired, stopped
         the saved QuestionnaireResponse, and told the user that its recorded content has expired. If
-        Inferno did not return the expired Questionnaire in the previous step, this test is skipped.
+        the tester stopped waiting in the previous step, or Inferno did not return the expired
+        Questionnaire during it, this test is skipped. Inferno's simulated payer server keeps
+        responding during this test, so the client can still make requests, such as
+        $log-questionnaire-errors.
       )
       verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-123'
       config(
         options: {
           skip_if_attested_false: :dtr_full_ehr_v220_resume_expired_resume_wait,
-          hide_endpoint_details: true,
+          skip_unless_questionnaire_returned: { wait: :dtr_full_ehr_v220_resume_expired_resume_wait, expired: true },
           # Requests made while the tester checks the saved response still get the Questionnaire
           # expired as of the same time.
           qp_expire_questionnaires: :keep,
@@ -156,6 +170,9 @@ module DaVinciDTRTestKit
                 expired.
               - Check that the saved response can no longer be continued (for example, the client
                 shows it as stopped or won't reopen it for editing).
+
+              Inferno's simulated payer server keeps responding while you do this, for example to
+              `$log-questionnaire-errors`.
             INSTRUCTIONS
             statement: 'the DTR client told the user that the Questionnaire and its recorded content had ' \
                        'expired, and the saved QuestionnaireResponse can no longer be continued.'

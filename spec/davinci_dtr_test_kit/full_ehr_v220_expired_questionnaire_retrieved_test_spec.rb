@@ -70,4 +70,40 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220ExpiredQuestionnaireRetrievedTes
 
     expect(run(test_in_group('dtr_full_ehr_v220_expired_questionnaire_retrieved')).result).to eq('pass')
   end
+
+  describe 'when requests were made during the save step' do
+    def resumed_early(response_body = package_response)
+      create_qp_request(response_body:, wait_tag: DaVinciDTRTestKit::RESUME_DURING_PAUSE_TAG)
+    end
+
+    it 'says so when the test skips because no request was made while resuming' do
+      retrieved
+      resumed_early
+
+      result = run(described_class)
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message)
+        .to include('One request was made during the save step, before Inferno expired the Questionnaire')
+    end
+
+    it 'says so, with the count, when the test fails' do
+      retrieved
+      resumed_early
+      resumed_early
+      resumed(unchanged_response)
+
+      result = run(described_class)
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include('2 requests were made during the save step')
+    end
+
+    it 'leaves the hint out when no request was made during the save step' do
+      retrieved
+      resumed(unchanged_response)
+
+      expect(run(described_class).result_message).to_not include('save step')
+    end
+  end
 end

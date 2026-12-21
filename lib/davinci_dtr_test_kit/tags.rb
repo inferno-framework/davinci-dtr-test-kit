@@ -13,4 +13,7 @@ module DaVinciDTRTestKit
   # groups (dtr_sub_workflow_tag).
   RESUME_BEFORE_PAUSE_TAG = 'resume_before_pause'.freeze
   RESUME_AFTER_PAUSE_TAG = 'resume_after_pause'.freeze
+  # Added by the Resume an Expired Questionnaire group's save step, to find requests made before
+  # the resume step (dtr_sub_workflow_tag).
+  RESUME_DURING_PAUSE_TAG = 'resume_during_pause'.freeze
 end
