@@ -235,6 +235,37 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(session_outputs).to_not include('attest_true_url', 'attest_false_url')
     end
 
+    it 'outputs the links a custom message names, such as the link to stop waiting' do
+      stop_class = Class.new(described_class) do
+        id :interaction_wait_stop_link_spec_test
+        config options: { interaction_message: 'Wait. [Stop waiting](%<stop_waiting_url>s).' }
+      end
+      Inferno::Repositories::Tests.new.insert(stop_class)
+
+      result = run(stop_class, { client_id: })
+
+      expect(result.result_message)
+        .to match(%r{\[Stop waiting\]\(\S+/resume_fail\?token=#{client_id}&message=The%20tester%20stopped%20\S+\)\.})
+      expect(session_outputs['stop_waiting_url']).to include("/resume_fail?token=#{client_id}&message=")
+      expect(session_outputs).to_not include('continuation_url', 'attest_true_url', 'attest_false_url')
+    end
+
+    it 'leaves out the endpoint details with hide_endpoint_details' do
+      hidden_class = Class.new(described_class) do
+        id :interaction_wait_hidden_endpoints_spec_test
+        config options: { hide_endpoint_details: true,
+                          interaction_attestation: { instructions: 'Check it.', statement: 'it was checked.' } }
+      end
+      Inferno::Repositories::Tests.new.insert(hidden_class)
+
+      result = run(hidden_class, { client_id: })
+
+      expect(result.result).to eq('wait')
+      expect(result.result_message).to include('I attest that it was checked.')
+      expect(result.result_message).to_not include('### Endpoints')
+      expect(result.result_message).to_not include('Authentication and Identification')
+    end
+
     it 'errors when a group sets both message options' do
       result = run(both_messages_test_class, { client_id: })
 
@@ -287,6 +318,33 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(run(later, { client_id: }).result).to eq('skip')
     end
 
+    it 'skips when the earlier wait was skipped, and says so' do
+      earlier, later = waits_in_group(:skip_after_skip_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'skip')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include("the previous step, '#{earlier.title}', was skipped.")
+    end
+
+    it 'says the tester stopped waiting when an earlier wait without an attestation failed' do
+      earlier, later = waits_in_group(:skip_after_stop_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'fail')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('the tester stopped waiting in the previous step')
+    end
+
+    it 'waits when the earlier wait passed' do
+      earlier, later = waits_in_group(:skip_after_pass_spec_group, 'earlier_wait')
+      repo_create(:result, test_session_id: test_session.id, runnable: earlier.reference_hash, result: 'pass')
+
+      expect(run(later, { client_id: }).result).to eq('wait')
+    end
+
     it 'errors with an implementation message when more than one test has the configured id' do
       *, later = waits_in_group(:skip_two_match_spec_group, 'earlier_wait', extra_child: :'copy-earlier_wait')
 
@@ -301,6 +359,81 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
 
       expect(result.result).to eq('error')
       expect(result.result_message).to include("expected one test in the same group with id 'no_such_wait', found 0")
+    end
+  end
+
+  describe 'config.options[:skip_unless_questionnaire_returned]' do
+    def wait_after(group_id, earlier_sub_tag:, expired:)
+      base_id = :"#{group_id}_wait_base"
+      tests_repo = Inferno::Repositories::Tests.new
+      tests_repo.insert(Class.new(described_class) { id base_id }) unless tests_repo.exists?(base_id.to_s)
+      group = Class.new(Inferno::TestGroup) do
+        id group_id
+        test from: base_id, id: :earlier_wait do
+          config options: { dtr_sub_workflow_tag: earlier_sub_tag }
+        end
+        test from: base_id, id: :later_wait do
+          config options: { skip_unless_questionnaire_returned: { wait: :earlier_wait, expired: } }
+        end
+      end
+      groups_repo = Inferno::Repositories::TestGroups.new
+      groups_repo.insert(group) unless groups_repo.exists?(group.id.to_s)
+      group.tests.last
+    end
+
+    def package_request(sub_tag, expires: nil)
+      questionnaire = { resourceType: 'Questionnaire', url: 'http://example.org/Questionnaire/q', status: 'draft' }
+      questionnaire[:effectivePeriod] = { end: expires } if expires
+      repo_create(
+        :request,
+        direction: 'incoming',
+        url: 'http://example.org/fhir/Questionnaire/$questionnaire-package',
+        test_session_id: test_session.id,
+        result: repo_create(:result, test_session_id: test_session.id),
+        response_body: { resourceType: 'Parameters',
+                         parameter: [{ name: 'packagebundle',
+                                       resource: { resourceType: 'Bundle', type: 'collection',
+                                                   entry: [{ resource: questionnaire }] } }] }.to_json,
+        status: 200,
+        tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG, sub_tag]
+      )
+    end
+
+    it 'waits when the earlier wait returned an expired Questionnaire and one is required' do
+      later = wait_after(:skip_unless_expired_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_earlier', expires: '2026-12-17T18:00:00.000Z')
+
+      expect(run(later, { client_id: }).result).to eq('wait')
+    end
+
+    it 'does not list the earlier wait\'s requests under the waiting test' do
+      later = wait_after(:skip_unless_no_listing_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_earlier', expires: '2026-12-17T18:00:00.000Z')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('wait')
+      expect(Inferno::Repositories::Results::Model[result.id].requests).to be_empty
+    end
+
+    it 'skips when the only expired Questionnaire was returned during another wait' do
+      later = wait_after(:skip_unless_other_wait_spec_group, earlier_sub_tag: 'spec_earlier', expired: true)
+      package_request('spec_other', expires: '2026-12-17T18:00:00.000Z')
+      package_request('spec_earlier')
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('got an expired Questionnaire from Inferno.')
+    end
+
+    it 'errors with an implementation message when the earlier wait has no sub workflow tag' do
+      later = wait_after(:skip_unless_no_tag_spec_group, earlier_sub_tag: nil, expired: false)
+
+      result = run(later, { client_id: })
+
+      expect(result.result).to eq('error')
+      expect(result.result_message).to include('sets no dtr_sub_workflow_tag to find its requests by')
     end
   end
 end
