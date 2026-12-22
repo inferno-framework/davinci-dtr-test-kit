@@ -87,10 +87,10 @@ has five questions, each labeled with what it demonstrates:
 All expressions are FHIRPath, so no CQL Libraries are needed. Testers must launch DTR for a
 Patient that has a recorded first (given) and last name.
 
-In the first "User Action Required" dialog, testers launch DTR so that the client retrieves the
-Questionnaire. Inferno continues automatically as soon as it returns the Questionnaire. Testers
-then keep the form open and, in four visual inspection dialogs, follow the steps given and
-confirm, true or false, that:
+In the first "User Action Required" dialog, testers launch DTR so that the client requests the
+Questionnaire. Inferno continues automatically as soon as it receives the `$questionnaire-package`
+request. Testers then keep the form open and, in four visual inspection dialogs, follow the steps
+given and confirm, true or false, that:
 1. Last Name was pre-populated and the patient's given names were offered as First Name
    candidates.
 2. Full Name was calculated when a First Name candidate was chosen, and updated when a different
@@ -101,7 +101,9 @@ confirm, true or false, that:
    complete rather than doing so automatically.
 
 Reporting that the DTR client did not behave as expected fails only that test, and Inferno still
-evaluates the `$questionnaire-package` request and response.
+evaluates the `$questionnaire-package` request and response. If no Questionnaire was returned,
+for example because the request was rejected, the visual inspections skip and the request and
+response validation tests report the problem.
 
 ## Pre-populated Answers and Answer Origin Tests Execution
 

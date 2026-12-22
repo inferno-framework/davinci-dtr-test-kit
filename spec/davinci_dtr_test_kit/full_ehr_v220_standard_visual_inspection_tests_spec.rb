@@ -4,14 +4,17 @@ RSpec.describe DaVinciDTRTestKit::StandardQuestionnaireVisualInspection do # rub
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
 
-  def create_qp_request(tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG])
+  def package_response_body
     questionnaire = { resourceType: 'Questionnaire', status: 'active', url: 'http://example.org/Questionnaire/q',
                       item: [{ linkId: 'a', type: 'string' }] }
-    response_body = {
+    {
       resourceType: 'Parameters',
       parameter: [{ name: 'packagebundle',
                     resource: { resourceType: 'Bundle', type: 'collection', entry: [{ resource: questionnaire }] } }]
     }.to_json
+  end
+
+  def create_qp_request(tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG], response_body: package_response_body)
     repo_create(
       :request,
       direction: 'incoming',
@@ -56,6 +59,26 @@ RSpec.describe DaVinciDTRTestKit::StandardQuestionnaireVisualInspection do # rub
           .to match(%r{\[Click here\]\(\S+/resume_pass\?token=\h+\) if the DTR client behaves as expected\.})
         expect(result.result_message)
           .to match(%r{\[Click here\]\(\S+/resume_fail\?token=\h+\) if the DTR client does \*\*not\*\* behave})
+      end
+
+      it 'gives the tester 10 minutes to inspect the form' do
+        create_qp_request
+
+        result = run(test_class)
+
+        wait_timeout = Inferno::Repositories::TestRuns.new.find(result.test_run_id).wait_timeout
+        expect(wait_timeout).to be_within(60).of(Time.now + 600)
+      end
+
+      it 'skips when the Questionnaire Package request did not return a Questionnaire' do
+        create_qp_request(response_body: FHIR::OperationOutcome.new(
+          issue: [{ severity: 'error', code: 'invalid' }]
+        ).to_json)
+
+        result = run(test_class)
+
+        expect(result.result).to eq('skip')
+        expect(result.result_message).to eq('No Questionnaire Package requests returned a Questionnaire.')
       end
 
       it 'skips when no Questionnaire Package request returned a Questionnaire' do

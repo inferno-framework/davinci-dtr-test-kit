@@ -27,9 +27,10 @@ module DaVinciDTRTestKit
   #   out in the standard true / false attestation format. If neither is set, the standard message is
   #   used. See DTRFullEHRV220InteractionWaitTest#interaction_message.
   # - continue_after_questionnaire_package: (Optional) set to true when the interaction wait only
-  #   needs the client to retrieve the Questionnaire. The wait passes, and the test run continues,
-  #   as soon as Inferno returns a Questionnaire package, so later tests in the group can ask the
-  #   tester to inspect the form the client displays.
+  #   needs the client to request the Questionnaire. The wait passes, and the test run continues,
+  #   as soon as Inferno receives a $questionnaire-package request, so later tests in the group can
+  #   ask the tester to inspect the form the client displays. Those tests should skip when no
+  #   Questionnaire was returned.
   # - skip_if_attested_false: (Optional) set on an interaction wait test that continues an earlier
   #   wait in the same group, to the id of that earlier wait. The test skips instead of waiting
   #   when the tester attested false to the earlier wait.

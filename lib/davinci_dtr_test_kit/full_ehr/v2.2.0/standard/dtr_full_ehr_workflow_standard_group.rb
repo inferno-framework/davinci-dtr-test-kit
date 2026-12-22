@@ -26,8 +26,9 @@ module DaVinciDTRTestKit
       - **Comment (required when enabled, at least 5 characters)**: required once it is enabled, with a
         minimum length of 5 characters.
 
-      Inferno continues as soon as it returns the Questionnaire. The tester then keeps the form open and
-      follows the steps in each visual inspection test.
+      Inferno continues as soon as the DTR client requests the Questionnaire. The tester then keeps the
+      form open and follows the steps in each visual inspection test. If no Questionnaire was returned,
+      the visual inspection tests skip.
 
       Completing the Questionnaire in the way needed by this test requires that:
       1. The DTR client supports evaluation of FHIRPath expressions within the `initialExpression`,
@@ -50,11 +51,12 @@ module DaVinciDTRTestKit
           Questionnaire from Inferno's simulated payer server. Launch DTR for a Patient that has a
           recorded first and last name.
 
-          Inferno continues automatically once it returns the Questionnaire. Keep the form open: the
-          following tests ask you to fill it out step by step and inspect how the DTR client behaves.
+          Inferno continues automatically once the DTR client requests the Questionnaire. Keep the form
+          open: the following tests ask you to fill it out step by step and inspect how the DTR client
+          behaves.
 
-          If the DTR client requested the Questionnaire but Inferno did not continue,
-          [click here](%<continuation_url>s) to continue and review the request.
+          If the DTR client can't request the Questionnaire, [click here](%<continuation_url>s) to
+          continue without it. The tests that follow will then skip.
         MESSAGE
       }
     )
@@ -68,9 +70,9 @@ module DaVinciDTRTestKit
       id :dtr_full_ehr_v220_standard_interaction_wait
       title 'Retrieve the Standard Questionnaire'
       description %(
-        Inferno will act as a Payer DTR Server while the tester launches DTR and the client retrieves
+        Inferno will act as a Payer DTR Server while the tester launches DTR and the client requests
         Inferno's Standard Questionnaire. The test passes, and the group continues to the visual
-        inspection tests, as soon as Inferno returns the Questionnaire package.
+        inspection tests, as soon as Inferno receives a `$questionnaire-package` request.
       )
     end
     interaction_group.test from: :dtr_full_ehr_v220_standard_inspect_population

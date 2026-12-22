@@ -43,7 +43,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowStandard do # rubocop:di
     expect(mounted_group.inputs).to be_empty
   end
 
-  it 'continues automatically once the Questionnaire package is returned' do
+  it 'continues automatically once a $questionnaire-package request is received' do
     expect(wait_test.config.options[:continue_after_questionnaire_package]).to be(true)
     expect(wait_test.title).to eq('Retrieve the Standard Questionnaire')
     expect(wait_test.verifies_requirements).to be_empty
@@ -55,7 +55,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowStandard do # rubocop:di
     expect(result.result).to eq('wait'), result.result_message
     expect(result.result_message)
       .to start_with("Inferno will wait while the tester uses the DTR client to retrieve Inferno's Standard")
-    expect(result.result_message).to include('Inferno continues automatically once it returns the Questionnaire.')
+    expect(result.result_message)
+      .to include('Inferno continues automatically once the DTR client requests the Questionnaire.')
     expect(result.result_message).to match(%r{\[click here\]\(\S+/resume_pass\?token=standard_group_spec_client_id\)})
     expect(result.result_message).to_not include('I attest that')
   end

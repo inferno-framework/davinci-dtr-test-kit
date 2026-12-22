@@ -66,22 +66,21 @@ module DaVinciDTRTestKit
           return
         end
 
-        continue_after_package_returned
+        continue_after_package_request
       end
 
       private
 
-      # A wait that only needs the client to retrieve the Questionnaire (option
-      # `continue_after_questionnaire_package`) passes, and the test run continues, as soon as Inferno
-      # returns a Questionnaire package. Responses without a package, such as an OperationOutcome or
-      # the `changedsince` "nothing has changed" response, leave the test waiting.
-      def continue_after_package_returned
+      # A wait that only needs the client to request the Questionnaire (option
+      # `continue_after_questionnaire_package`) passes, and the test run continues, as soon as a
+      # $questionnaire-package request is received. The response isn't checked here: the tests that
+      # follow skip when no Questionnaire was returned, and the request and response validation tests
+      # report any problems with the exchange.
+      def continue_after_package_request
         return unless test.config.options[:continue_after_questionnaire_package]
-        return unless response_body.is_a?(FHIR::Parameters) &&
-                      response_body.parameter.any? { |param| param.name == 'packagebundle' }
 
         results_repo.update(result.id, result: 'pass',
-                                       result_message: 'The DTR client retrieved the Questionnaire package.')
+                                       result_message: 'Inferno received a $questionnaire-package request.')
       end
 
       # ***********************************************************************

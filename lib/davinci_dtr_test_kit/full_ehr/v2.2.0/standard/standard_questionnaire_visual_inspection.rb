@@ -27,6 +27,7 @@ module DaVinciDTRTestKit
 
       wait(
         identifier:,
+        timeout: 600,
         message: <<~MESSAGE
           **Visual Inspection**:
 

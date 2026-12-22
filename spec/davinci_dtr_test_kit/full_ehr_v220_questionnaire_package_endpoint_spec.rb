@@ -922,7 +922,7 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
     # informational outcome: Inferno's Questionnaires don't change during a session.
     # -------------------------------------------------------------------
 
-    context 'when the wait continues once the package is returned' do
+    context 'when the wait continues once a package request is received' do
       let(:continue_test) do
         Class.new(DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest) do
           id :dtr_full_ehr_v220_qp_endpoint_spec_continue_test
@@ -954,31 +954,31 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220QuestionnairePackageEndp
         results_repo.current_result_for_test_session(test_session.id, test_id: runnable.id)
       end
 
-      it 'passes the waiting test when a Questionnaire package is returned' do
+      it 'passes the waiting test when a $questionnaire-package request is received' do
         run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
         post_qp
 
         expect(last_response.status).to eq(200)
         expect(wait_result(continue_test).result).to eq('pass')
         expect(wait_result(continue_test).result_message)
-          .to eq('The DTR client retrieved the Questionnaire package.')
+          .to eq('Inferno received a $questionnaire-package request.')
       end
 
-      it 'keeps waiting when the response is an OperationOutcome' do
+      it 'passes the waiting test even when the response is an OperationOutcome' do
         run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
         post_qp(FHIR::OperationOutcome.new.to_json)
 
         expect(last_response.status).to eq(400)
-        expect(wait_result(continue_test).result).to eq('wait')
+        expect(wait_result(continue_test).result).to eq('pass')
       end
 
-      it 'keeps waiting when the response has no package' do
+      it 'keeps waiting when the request has an expired token' do
         run(continue_test, client_id:, qp_response_template: packagebundle_template_json)
-        body = JSON.parse(valid_request_body)
-        body['parameter'] << { 'name' => 'changedsince', 'valueInstant' => '2026-11-04T20:30:04Z' }
-        post_qp(body.to_json)
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, -1)}")
+        post(server_endpoint, valid_request_body, 'CONTENT_TYPE' => 'application/json',
+                                                  'REQUEST_PATH' => server_endpoint)
 
-        expect(last_response.status).to eq(200)
+        expect(last_response.status).to eq(401)
         expect(wait_result(continue_test).result).to eq('wait')
       end
 
