@@ -36,8 +36,8 @@ module DaVinciDTRTestKit
              the EHR.
         INSTRUCTIONS
         confirm: <<~CONFIRM
-          - The comment question is flagged as required while it is empty, and flagged again while it
-            has fewer than 5 characters.
+          - The comment question is flagged as required and as invalid while it has fewer than 5
+            characters.
           - The form cannot be marked as complete until the comment has at least 5 characters.
           - Once all answers are valid, the DTR client gives the user the choice to mark the form as
             complete, and does not mark it as complete automatically.
