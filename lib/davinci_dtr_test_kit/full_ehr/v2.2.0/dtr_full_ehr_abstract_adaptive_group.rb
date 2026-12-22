@@ -88,6 +88,10 @@ module DaVinciDTRTestKit
   # - adaptive_questionnaires_optional: (Optional) Set to true if it is ok for there not
   #   to be any adaptive questionnaires and therefore no observed $next-question
   #   calls to be validated
+  # - cql_error_item_link_id: (Optional) For Error Handling scenarios that add the
+  #   $log-questionnaire-errors tests, the linkId of the item whose CQL is malformed. If no
+  #   $log-questionnaire-errors request was made, those tests fail when a $next-question
+  #   response returned this item and skip otherwise.
   class DTRFullEHRV220AbstractAdaptive < Inferno::TestGroup
     title 'Adaptive or Standard Questionnaire (Abstract)'
     id :dtr_full_ehr_v220_abstract_adaptive

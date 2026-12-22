@@ -14,8 +14,9 @@ module DaVinciDTRTestKit
       This test confirms that all must support elements added in the
       [DTR Questionnaire Response for adaptive form](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-questionnaireresponse-adapt.html)
       profile have been observed across all QuestionnaireResponses sent by the client in
-      $next-question requests during previous tests. This does not include must support elements
-      flagged within the
+      $next-question requests during previous tests, except those sent during the Error Handling
+      scenarios, whose Questionnaires are designed to trigger errors. This does not include must
+      support elements flagged within the
       [DTR Questionnaire Response](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-questionnaireresponse.html)
       profile. The adaptive profile adds a single, required element: the in-progress adaptive
       Questionnaire contained within the QuestionnaireResponse. Correct display of the
@@ -26,8 +27,10 @@ module DaVinciDTRTestKit
       - #{MUST_SUPPORT_METADATA.must_support_strings.join("\n      - ")}
     )
 
+    # The must support tag leaves out requests from groups that set
+    # dtr_exclude_from_questionnaire_must_support, such as the Error Handling scenarios.
     def target_tags
-      [CLIENT_NEXT_TAG]
+      [CLIENT_QUESTIONNAIRE_MUST_SUPPORT, CLIENT_NEXT_TAG]
     end
 
     run do

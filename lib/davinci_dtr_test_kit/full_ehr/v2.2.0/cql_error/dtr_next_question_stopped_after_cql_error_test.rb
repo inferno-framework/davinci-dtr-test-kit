@@ -34,7 +34,9 @@ module DaVinciDTRTestKit
       requests = load_tagged_requests(*target_tags).sort_by { |request| request.index.to_i }
       skip_if requests.blank?, 'A $next-question request must be made prior to running this test'
 
-      error_response_index = requests.index { |request| response_returned_error_item?(request) }
+      error_response_index = requests.index do |request|
+        next_question_response_returned_item?(request, CQL_ERROR_ITEM_LINK_ID)
+      end
       skip_if error_response_index.nil?,
               'No $next-question response returned the item containing the malformed CQL (linkId ' \
               "'#{CQL_ERROR_ITEM_LINK_ID}'), so the client was never exposed to the error. Answer the first " \
@@ -49,29 +51,6 @@ module DaVinciDTRTestKit
 
       pass 'Inferno returned the item containing the malformed CQL in $next-question response ' \
            "#{error_response_index + 1} and the client made no further $next-question requests."
-    end
-
-    def response_returned_error_item?(request)
-      return false unless request.status == 200
-
-      questionnaire = contained_questionnaire_from_questionnaire_response(
-        questionnaire_response_from_next_question_response(parsed_response(request))
-      )
-      return false if questionnaire.nil?
-
-      nested_items(questionnaire.item).any? { |item| item.linkId == CQL_ERROR_ITEM_LINK_ID }
-    end
-
-    def parsed_response(request)
-      return nil if request.response_body.blank?
-
-      FHIR.from_contents(request.response_body)
-    rescue JSON::ParserError
-      nil
-    end
-
-    def nested_items(items)
-      Array.wrap(items).flat_map { |item| [item] + nested_items(item.item) }
     end
   end
 end
