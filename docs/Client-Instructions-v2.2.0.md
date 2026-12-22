@@ -168,6 +168,11 @@ QuestionnaireResponses sent with it are counted toward Must Support coverage.
 4. A second dialog asks testers to attest that the logged OperationOutcome
    contains no PHI.
 
+In both groups, if Inferno returned the item with the malformed CQL but the
+client made no `$log-questionnaire-errors` request, the
+`$log-questionnaire-errors` tests fail. If the client never received that item,
+they are skipped.
+
 ## Tester-provided Questionnaire Tests Execution
 
 DTR requires support for all Questionnaire features marked as must support within

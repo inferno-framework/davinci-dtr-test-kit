@@ -25,7 +25,6 @@ module DaVinciDTRTestKit
     )
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-79'
 
-    INFORMATION_ORIGIN_URL = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/information-origin'.freeze
     PREPOPULATION_ERROR_LINK_ID = 'prepopulation-error-last-name'.freeze
 
     run do
@@ -34,37 +33,19 @@ module DaVinciDTRTestKit
       requests = load_tagged_requests(*tags)
       assert requests.present?, 'No $next-question requests were made, so the Questionnaire was never completed.'
 
-      completed_request, _completed_response = parsed_operation_bodies(requests).reverse.find do |_request, response|
-        questionnaire_response_from_next_question_response(response)&.status == 'completed'
-      end
+      completed_request = completed_next_question_request(requests)
       assert completed_request.present?,
              'The Questionnaire was not completed: no $next-question request resulted in a completed ' \
              'QuestionnaireResponse. The user must be able to answer Patient Last Name manually and complete ' \
              'the form even though it could not be pre-populated.'
 
-      _request, request_resource = parsed_operation_bodies([completed_request], body: :request_body).first
-      questionnaire_response = questionnaire_response_from_next_question_request(request_resource)
-      if questionnaire_response.nil?
-        raise Inferno::Exceptions::TestSuiteImplementationException.new(
-          'CQL pre-population error manual answer',
-          'Inferno marked a $next-question response completed, but the QuestionnaireResponse in the ' \
-          'matching request could not be read.'
-        )
-      end
-
-      all_response_items =
-        questionnaire_response.item + nested_questionnaire_response_items(questionnaire_response.item)
-      response_item = all_response_items.find do |item|
-        item.linkId == PREPOPULATION_ERROR_LINK_ID && item.answer.present?
-      end
-      answer = response_item&.answer&.first
+      questionnaire_response = questionnaire_response_in_completed_request(completed_request)
+      answer = answers_by_link_id(questionnaire_response)[PREPOPULATION_ERROR_LINK_ID]
       assert answer.present?,
              'The completed QuestionnaireResponse has no answer to `Patient Last Name` (linkId ' \
              "`#{PREPOPULATION_ERROR_LINK_ID}`)."
 
-      origin_extension = answer.extension.find { |extension| extension.url == INFORMATION_ORIGIN_URL }
-      source_extension = origin_extension&.extension&.find { |extension| extension.url == 'source' }
-      source = source_extension&.value
+      source = information_origin_part(answer, 'source')&.value
       if source.nil?
         add_message('warning',
                     'The answer to `Patient Last Name` has no information-origin extension with a `source`, so ' \

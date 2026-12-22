@@ -185,20 +185,22 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220AnswerOriginVerificationTest do 
       )
     end
 
-    # Inferno can't mark a response `completed` without reading the request's QuestionnaireResponse, so this
-    # only happens if something went wrong inside Inferno, and the test reports an error rather than a failure.
+    # The request came from the client, so an unreadable QuestionnaireResponse is the client's problem.
     {
       'empty' => '',
       'not valid JSON' => 'not json',
       'not a QuestionnaireResponse' => { resourceType: 'OperationOutcome', issue: [] }.to_json
     }.each do |description, request_body|
-      it "reports an internal error when the body is #{description}" do
+      it "fails when the body is #{description}" do
         create_completed_request_with_body(request_body)
 
         result = run(described_class)
 
-        expect(result.result).to eq('error')
-        expect(result.result_message).to include('the QuestionnaireResponse in the matching request could not be read')
+        expect(result.result).to eq('fail')
+        expect(result.result_message).to eq(
+          'The $next-question request that completed the Questionnaire does not contain a readable ' \
+          'QuestionnaireResponse.'
+        )
       end
     end
   end

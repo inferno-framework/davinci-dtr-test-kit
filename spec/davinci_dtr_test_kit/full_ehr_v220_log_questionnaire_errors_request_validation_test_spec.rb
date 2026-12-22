@@ -80,11 +80,67 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220LogQuestionnaireErrorsRequestVal
     allow_any_instance_of(described_class).to receive(:resource_is_valid?).and_return(true)
   end
 
-  it 'skips when no $log-questionnaire-errors requests have been made' do
-    result = run(described_class)
+  describe 'when no $log-questionnaire-errors request was made' do
+    let(:error_item_test_class) do
+      Class.new(described_class) do
+        id :error_item_log_errors_request_validation_spec_test
+        config options: { dtr_workflow_tag: 'cql_error', cql_error_item_link_id: '2' }
+      end
+    end
 
-    expect(result.result).to eq('skip')
-    expect(result.result_message).to include('A $log-questionnaire-errors request must be made')
+    before do
+      tests_repo = Inferno::Repositories::Tests.new
+      tests_repo.insert(error_item_test_class) unless tests_repo.exists?(error_item_test_class.id.to_s)
+    end
+
+    # A $next-question request whose response returned the items with the given linkIds.
+    def create_nq_request(*link_ids)
+      repo_create(
+        :request,
+        direction: 'incoming',
+        url: '/custom/dtr_full_ehr_v220/fhir/Questionnaire/$next-question',
+        test_session_id: test_session.id,
+        result:,
+        request_body: '{}',
+        response_body: {
+          resourceType: 'QuestionnaireResponse',
+          status: 'in-progress',
+          contained: [{ resourceType: 'Questionnaire', id: 'q', status: 'draft',
+                        item: link_ids.map { |link_id| { linkId: link_id, type: 'string' } } }]
+        }.to_json,
+        tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'cql_error'],
+        status: 200
+      )
+    end
+
+    it 'skips when the group does not name the item with the malformed CQL' do
+      result = run(described_class)
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('the client had no error to report')
+    end
+
+    it 'skips when no $next-question response returned the item with the malformed CQL' do
+      create_nq_request('1')
+
+      result = run(error_item_test_class)
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('the client had no error to report')
+    end
+
+    it 'fails when a $next-question response returned the item with the malformed CQL' do
+      create_nq_request('1')
+      create_nq_request('1', '2')
+
+      result = run(error_item_test_class)
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to eq(
+        "Inferno returned the item containing the malformed CQL (linkId '2'), but the client made no " \
+        '$log-questionnaire-errors request. Clients must report CQL errors to the payer.'
+      )
+    end
   end
 
   it 'fails and reports the wrong URL when the request was not made to the $log-questionnaire-errors endpoint' do

@@ -31,8 +31,6 @@ module DaVinciDTRTestKit
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-132',
                           'hl7.fhir.us.davinci-dtr_2.2.0@spec-137'
 
-    INFORMATION_ORIGIN_URL = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/information-origin'.freeze
-
     # The questions in Inferno's answer origin Questionnaire (fixtures/answer_origin) and what each answer
     # should show. Answers the user entered must name the user as their author (spec-137).
     EXPECTED_ANSWERS = [
@@ -67,23 +65,9 @@ module DaVinciDTRTestKit
       requests = load_tagged_requests(*tags)
       assert requests.present?, 'No $next-question requests were made, so the Questionnaire was never completed.'
 
-      # Requests are in the order they were received, so search from the end to find the request whose
-      # response Inferno marked `completed`. That request carries the final set of answers.
-      # parsed_operation_bodies leaves out requests whose body is empty or isn't valid JSON.
-      completed_request, _completed_response = parsed_operation_bodies(requests).reverse.find do |_request, response|
-        questionnaire_response_from_next_question_response(response)&.status == 'completed'
-      end
-
+      completed_request = completed_next_question_request(requests)
       if completed_request.present?
-        _request, request_resource = parsed_operation_bodies([completed_request], body: :request_body).first
-        questionnaire_response = questionnaire_response_from_next_question_request(request_resource)
-        if questionnaire_response.nil?
-          raise Inferno::Exceptions::TestSuiteImplementationException.new(
-            'answer origin verification',
-            'Inferno marked a $next-question response completed, but the QuestionnaireResponse in the ' \
-            'matching request could not be read.'
-          )
-        end
+        questionnaire_response = questionnaire_response_in_completed_request(completed_request)
       else
         # The Questionnaire wasn't completed, so this test fails, but the answers in the most recent
         # QuestionnaireResponse the client sent are still checked so the tester gets feedback on them.
@@ -101,27 +85,15 @@ module DaVinciDTRTestKit
                'QuestionnaireResponse.'
       end
 
-      # Collect the answer to each question. Questions can be nested under other items or beneath an answer,
-      # so nested items are included. If a question appears more than once, its first answer is used.
-      all_response_items =
-        questionnaire_response.item + nested_questionnaire_response_items(questionnaire_response.item)
-      answers_by_link_id = {}
-      all_response_items.each do |response_item|
-        next if response_item.answer.blank?
-
-        answers_by_link_id[response_item.linkId] ||= response_item.answer.first
-      end
-
+      answers = answers_by_link_id(questionnaire_response)
       EXPECTED_ANSWERS.each do |expected|
-        answer = answers_by_link_id[expected[:link_id]]
+        answer = answers[expected[:link_id]]
         if answer.nil?
           add_message('error', "No answer to `#{expected[:text]}` (linkId `#{expected[:link_id]}`).")
           next
         end
 
-        origin_extension = answer.extension.find { |extension| extension.url == INFORMATION_ORIGIN_URL }
-        source_extension = origin_extension&.extension&.find { |extension| extension.url == 'source' }
-        source = source_extension&.value
+        source = information_origin_part(answer, 'source')&.value
         if source.nil?
           add_message('error',
                       "The answer to `#{expected[:text]}` is missing an information-origin extension with a " \
@@ -134,7 +106,7 @@ module DaVinciDTRTestKit
 
         next unless expected[:author_required]
 
-        author_extension = origin_extension&.extension&.find { |extension| extension.url == 'author' }
+        author_extension = information_origin_part(answer, 'author')
         practitioner_extension = author_extension&.extension&.find { |extension| extension.url == 'practitioner' }
         next unless practitioner_extension&.value.nil?
 

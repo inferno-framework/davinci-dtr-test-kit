@@ -93,11 +93,14 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLPrepopulationError do
         .to eq(['Interaction', '$questionnaire-package', '$next-question', '$log-questionnaire-errors'])
     end
 
-    it 'keeps the completion check and the package and next-question validation, and adds the scenario tests' do
+    it 'tells the $log-questionnaire-errors tests which item has the malformed CQL' do
+      expect(described_class.config.options[:cql_error_item_link_id]).to eq('prepopulation-error-last-name')
+    end
+
+    it 'keeps the package and next-question validation, and adds the scenario tests' do
       test_ids = all_tests(described_class).map { |test| test.id.to_s }
 
       expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_cql_prepopulation_error_interaction_wait'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_adaptive_questionnaires_completed'))
       expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_cql_prepopulation_error_manual_answer'))
       expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_qp_request_validation'))
       expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_qp_response_validation'))
@@ -107,10 +110,12 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLPrepopulationError do
       expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_log_errors_no_phi_attestation'))
     end
 
-    it 'removes the rendering attestation and does not expect the client to stop the form' do
+    it 'removes the rendering attestation and the standard completion check, and does not expect the client ' \
+       'to stop the form' do
       test_ids = all_tests(described_class).map { |test| test.id.to_s }
 
       expect(test_ids).to_not include(a_string_ending_with('dtr_full_ehr_v220_ui_display_and_interaction'))
+      expect(test_ids).to_not include(a_string_ending_with('dtr_full_ehr_v220_adaptive_questionnaires_completed'))
       expect(test_ids).to_not include(a_string_ending_with('dtr_full_ehr_v220_nq_stopped_after_cql_error'))
       expect(test_ids.count { |id| id.end_with?('interaction_wait') }).to eq(1)
     end

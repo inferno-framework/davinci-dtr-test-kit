@@ -105,7 +105,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220CQLPrepopulationErrorManualAnswe
       .to eq('No $next-question requests were made, so the Questionnaire was never completed.')
   end
 
-  it 'reports an internal error when the completing request body cannot be read' do
+  it 'fails when the completing request body cannot be read' do
     repo_create(
       :request,
       direction: 'incoming',
@@ -120,8 +120,11 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220CQLPrepopulationErrorManualAnswe
 
     result = run(described_class)
 
-    expect(result.result).to eq('error')
-    expect(result.result_message).to include('the QuestionnaireResponse in the matching request could not be read')
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to eq(
+      'The $next-question request that completed the Questionnaire does not contain a readable ' \
+      'QuestionnaireResponse.'
+    )
   end
 
   it 'checks the answer from the last completed request, ignoring earlier in-progress requests' do

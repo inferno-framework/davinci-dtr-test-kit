@@ -16,8 +16,7 @@ module DaVinciDTRTestKit
       have been observed across all completed adaptive Questionnaires during previous tests.
       This does not include must support elements flagged within the
       [DTR Base Questionnaire](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-base-questionnaire.html)
-      profile. Note that adaptive Questionnaires from test scenarios where the Questionnaire
-      was not completed, e.g., due to errors within referenced CQL, are not included in this
+      profile. Note that adaptive Questionnaires from scenarios in the "Error Handling" group are not included in this
       analysis. During execution of those previous tests, testers attested to the correct
       display of, interaction with, and population of the Questionnaires as controlled by
       the elements and extensions present in those Questionnaires.

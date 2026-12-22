@@ -33,6 +33,7 @@ module DaVinciDTRTestKit
         qp_single_use: true,
         dtr_workflow_tag: 'cql_prepopulation_error',
         dtr_exclude_from_questionnaire_must_support: true,
+        cql_error_item_link_id: DTRFullEHRV220CQLPrepopulationErrorManualAnswerTest::PREPOPULATION_ERROR_LINK_ID,
         qp_response_template_fixture: File.join('cql_prepopulation_error',
                                                 'parameters_questionnaire_cql_prepopulation_error.json'),
         nq_questionnaire_template_fixture: File.join('cql_prepopulation_error',
@@ -55,6 +56,7 @@ module DaVinciDTRTestKit
     interaction_group, _package_group, _next_question_group = groups
 
     interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
+    interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
       id :dtr_full_ehr_v220_cql_prepopulation_error_interaction_wait
       title 'Complete the Questionnaire after pre-population fails'
