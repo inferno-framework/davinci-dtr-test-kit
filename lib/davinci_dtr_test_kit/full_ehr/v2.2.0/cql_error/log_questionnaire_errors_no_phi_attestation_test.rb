@@ -1,12 +1,10 @@
 require 'securerandom'
 require_relative '../../../urls'
 require_relative '../../../tags'
-require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220LogQuestionnaireErrorsNoPHIAttestationTest < Inferno::Test
     include URLs
-    include QuestionnaireHelper
 
     id :dtr_full_ehr_v220_log_errors_no_phi_attestation
     title 'Logged errors do not contain PHI'
@@ -17,11 +15,7 @@ module DaVinciDTRTestKit
 
       Inferno cannot tell where the logged details came from, so during this test the tester
       attests that the OperationOutcome(s) the client sent during the interaction contain no such
-      information.
-
-      If no `$log-questionnaire-errors` request was made, this test fails when Inferno returned the item
-      containing the malformed CQL because the client saw the error and did not report it. It is
-      skipped when the client never received that item.
+      information. The test is skipped if no `$log-questionnaire-errors` request was made.
     )
 
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-2-B'
@@ -37,7 +31,8 @@ module DaVinciDTRTestKit
     end
 
     run do
-      fail_or_skip_without_log_errors_request if load_tagged_requests(*target_tags).blank?
+      skip_if load_tagged_requests(*target_tags).blank?,
+              'A $log-questionnaire-errors request must be made prior to running this test'
 
       identifier = SecureRandom.hex(32)
       attest_true_url = "#{resume_pass_url}?token=#{identifier}"

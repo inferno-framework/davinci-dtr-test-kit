@@ -54,33 +54,21 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220LogQuestionnaireErrorsNoPHIAttes
       )
     end
 
-    it 'skips when the group does not name the item with the malformed CQL' do
+    it 'skips' do
       result = run(described_class)
 
       expect(result.result).to eq('skip')
-      expect(result.result_message).to include('the client had no error to report')
+      expect(result.result_message).to include('A $log-questionnaire-errors request must be made')
     end
 
-    it 'skips when no $next-question response returned the item with the malformed CQL' do
-      create_nq_request('1')
-
-      result = run(error_item_test_class)
-
-      expect(result.result).to eq('skip')
-      expect(result.result_message).to include('the client had no error to report')
-    end
-
-    it 'fails when a $next-question response returned the item with the malformed CQL' do
-      create_nq_request('1')
+    # Only the request validation test fails in this case, so the missing request isn't counted twice.
+    it 'still skips when a $next-question response returned the item with the malformed CQL' do
       create_nq_request('1', '2')
 
       result = run(error_item_test_class)
 
-      expect(result.result).to eq('fail')
-      expect(result.result_message).to eq(
-        "Inferno returned the item containing the malformed CQL (linkId '2'), but the client made no " \
-        '$log-questionnaire-errors request. Clients must report CQL errors to the payer.'
-      )
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to include('A $log-questionnaire-errors request must be made')
     end
   end
 

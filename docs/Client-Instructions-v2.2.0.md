@@ -210,8 +210,9 @@ QuestionnaireResponses sent with it are counted toward Must Support coverage.
 
 In both groups, if Inferno returned the item with the malformed CQL but the
 client made no `$log-questionnaire-errors` request, the
-`$log-questionnaire-errors` tests fail. If the client never received that item,
-they are skipped.
+`$log-questionnaire-errors` request test fails. If the client never received
+that item, it is skipped. The no-PHI attestation is skipped whenever no
+`$log-questionnaire-errors` request was made.
 
 ## Tester-provided Questionnaire Tests Execution
 
