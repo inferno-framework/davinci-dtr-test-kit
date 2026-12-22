@@ -17,7 +17,7 @@ require_relative 'must_support/dtr_questionnaire_response_base_must_support_test
 require_relative 'must_support/dtr_questionnaire_response_adaptive_must_support_test'
 require_relative 'resume/dtr_full_ehr_workflow_resume_group'
 require_relative 'workflows/dtr_full_ehr_workflow_adaptive_group'
-require_relative 'workflows/dtr_full_ehr_workflow_standard_group'
+require_relative 'standard/dtr_full_ehr_workflow_standard_group'
 require_relative 'answer_origin/dtr_full_ehr_workflow_answer_origin_group'
 
 module DaVinciDTRTestKit
