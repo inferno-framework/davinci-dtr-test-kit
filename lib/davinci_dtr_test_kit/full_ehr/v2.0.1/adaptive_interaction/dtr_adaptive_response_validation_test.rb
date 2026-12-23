@@ -37,7 +37,7 @@ module DaVinciDTRTestKit
 
     def perform_questionnaire_reponses_validation(custom_questionnaires) # rubocop:disable Metrics/CyclomaticComplexity
       requests.each_with_index do |r, index|
-        if r.url != next_url
+        unless url_path_matches?(r.url, next_url)
           add_message('warning',
                       "Request #{index} made to wrong URL: #{r.url}. Should instead be to #{next_url}")
         end
