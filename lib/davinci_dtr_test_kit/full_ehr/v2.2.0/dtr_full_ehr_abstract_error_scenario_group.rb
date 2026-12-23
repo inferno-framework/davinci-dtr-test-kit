@@ -3,12 +3,13 @@ require_relative 'interaction/log_questionnaire_errors_no_phi_attestation_test'
 require_relative 'request/dtr_log_questionnaire_errors_request_validation_test'
 
 module DaVinciDTRTestKit
-  # Abstract test group for error scenarios: Inferno returns an adaptive Questionnaire with a problem
-  # that the DTR client must detect. The client is expected to stop, report the error to the payer
-  # using $log-questionnaire-errors, and prohibit the user from completing the form.
+  # Abstract test group for error scenarios: Inferno returns an adaptive Questionnaire built to trigger
+  # an error that the DTR client must detect and report to the payer using $log-questionnaire-errors.
+  # What the client should do next depends on the error, such as stopping the user or letting the user
+  # answer manually, so each scenario adds its own checks for that.
   #
   # Builds on DTRFullEHRV220AbstractAdaptive, so see that group for the config options. Because the
-  # form is never completed, this group
+  # Questionnaire is built to trigger an error, this group
   # - removes the rendering attestation and the completion check from the interaction group,
   # - has Inferno return only one successful $questionnaire-package response (qp_single_use), and
   # - leaves the Questionnaire out of Questionnaire Must Support coverage.
@@ -24,8 +25,7 @@ module DaVinciDTRTestKit
     id :dtr_full_ehr_v220_abstract_error_scenario
     description <<~DESCRIPTION
       Abstract group for scenarios in which the DTR client must detect an error in an adaptive
-      Questionnaire, report it using `$log-questionnaire-errors`, and prohibit the user from
-      completing the form.
+      Questionnaire and report it using `$log-questionnaire-errors`.
     DESCRIPTION
     run_as_group
 
@@ -38,8 +38,8 @@ module DaVinciDTRTestKit
 
     interaction_group = groups.first
 
-    # The form is never completed, so the rendering attestation and the completion check of the
-    # standard adaptive group don't apply.
+    # The rendering attestation and the completion check of the standard adaptive group don't fit a
+    # Questionnaire built to trigger an error. Each scenario adds its own checks instead.
     interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
     interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
 
