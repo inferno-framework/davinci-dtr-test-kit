@@ -29,8 +29,8 @@ module DaVinciDTRTestKit
       Starting Value 1, Middle Value 2, and Final Value 3.
 
       During this test, Inferno verifies that the client's second `$next-question` request, the one after
-      the initial request, includes that steady state. The test is skipped if the client made fewer than
-      two `$next-question` requests.
+      the initial request, includes that steady state. Only requests that got a successful (HTTP 200)
+      response are counted. The test is skipped if fewer than two `$next-question` requests got one.
     )
 
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-66'
@@ -44,20 +44,32 @@ module DaVinciDTRTestKit
 
     run do
       requests = load_tagged_requests(*target_tags).sort_by { |request| request.index.to_i }
-      skip_if requests.blank?, 'A $next-question request must be made prior to running this test'
-      skip_if requests.length < 2,
-              'Only the initial $next-question request was made. Once the client has calculated the first set ' \
-              "of questions (#{expected_answers_display}), continue the form so that it sends them to Inferno."
+      successful_requests = requests.select { |request| request.status == 200 }
+      skip_if successful_requests.blank?,
+              'A $next-question request with a successful response must be made prior to running this test'
+      skip_if successful_requests.length < 2,
+              'Only the initial $next-question request got a successful response. Once the client has ' \
+              "calculated the first set of questions (#{expected_answers_display}), continue the form so that " \
+              'it sends them to Inferno.'
 
-      answers = steady_state_answers_in(requests[1])
-      assert answers.present?, '$next-question request 2 does not contain a QuestionnaireResponse.'
+      second_request = successful_requests[1]
+      label = request_label(second_request, requests)
+      answers = steady_state_answers_in(second_request)
+      assert answers.present?, "#{label} does not contain a QuestionnaireResponse."
       assert steady_state?(answers),
-             '$next-question request 2 does not include the steady state of the first set of questions ' \
+             "#{label} does not include the steady state of the first set of questions " \
              "(#{expected_answers_display}). It has #{answers_display(answers)}. Clients must iterate item " \
              'enabling and calculation until a steady state is reached before continuing the form.'
 
-      pass '$next-question request 2 included the steady state of the first set of questions ' \
-           "(#{expected_answers_display})."
+      pass "#{label} included the steady state of the first set of questions (#{expected_answers_display})."
+    end
+
+    # Requests are numbered by position among all of the client's $next-question requests, as on the
+    # Requests tab. When an unsuccessful one came first, the message says which request was used.
+    def request_label(request, requests)
+      number = requests.index(request) + 1
+      label = "$next-question request #{number}"
+      number == 2 ? label : "#{label} (the second with a successful response)"
     end
 
     # The answers to the first set of questions in the request's QuestionnaireResponse, or nil when the

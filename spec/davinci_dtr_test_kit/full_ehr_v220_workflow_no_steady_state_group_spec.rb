@@ -207,6 +207,17 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
       expect(options[:interaction_attestation].values.join).to_not include('%<')
     end
 
+    it 'marks the wait as a tester-initiated exchange that the tester confirms by visual inspection' do
+      wait_test = find_test('dtr_full_ehr_v220_no_steady_state_interaction_wait')
+
+      expect(wait_test.tester_initiated_exchange?).to be(true)
+      expect(wait_test.visual_inspection?).to be(true)
+      expect(wait_test.description.squish)
+        .to include('the tester confirms via visual inspection that the user was notified')
+      expect(all_tests(described_class).reject { |test| test == wait_test }.map(&:visual_inspection?))
+        .to all(be(false))
+    end
+
     it 'links the attestations and the mechanical checks to their requirements' do
       expect(find_test('dtr_full_ehr_v220_no_steady_state_interaction_wait').verifies_requirements)
         .to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-67'])

@@ -6,7 +6,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
   let(:nq_url) { '/custom/dtr_full_ehr_v220/fhir/Questionnaire/$next-question' }
   let(:steady_state) { { 'steady-state-start' => 1, 'steady-state-middle' => 2, 'steady-state-final' => 3 } }
 
-  def create_nq_request(request_body, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG])
+  def create_nq_request(request_body, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG], status: 200)
     repo_create(
       :request,
       direction: 'incoming',
@@ -16,7 +16,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
       request_body:,
       response_body: '{}',
       tags:,
-      status: 200
+      status:
     )
   end
 
@@ -53,7 +53,39 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     result = run(described_class)
 
     expect(result.result).to eq('skip')
-    expect(result.result_message).to include('A $next-question request must be made')
+    expect(result.result_message).to include('A $next-question request with a successful response must be made')
+  end
+
+  it 'skips when no $next-question request got a successful response' do
+    create_nq_request(qr_json, status: 400)
+    create_nq_request(qr_json(steady_state), status: 400)
+
+    result = run(described_class)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message).to include('A $next-question request with a successful response must be made')
+  end
+
+  it 'skips when only the initial request got a successful response' do
+    create_nq_request(qr_json)
+    create_nq_request(qr_json(steady_state), status: 400)
+
+    result = run(described_class)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message).to include('Only the initial $next-question request got a successful response')
+  end
+
+  it 'counts only requests with a successful response, and says which request it used' do
+    create_nq_request(qr_json)
+    create_nq_request(qr_json('steady-state-start' => 0), status: 400)
+    create_nq_request(qr_json(steady_state))
+
+    result = run(described_class)
+
+    expect(result.result).to eq('pass'), result.result_message
+    expect(result.result_message)
+      .to include('$next-question request 3 (the second with a successful response) included the steady state')
   end
 
   it 'skips when only the initial request was made' do
@@ -62,7 +94,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     result = run(described_class)
 
     expect(result.result).to eq('skip')
-    expect(result.result_message).to include('Only the initial $next-question request was made')
+    expect(result.result_message).to include('Only the initial $next-question request got a successful response')
     expect(result.result_message).to include('Starting Value = 1, Middle Value = 2, Final Value = 3')
   end
 
@@ -161,7 +193,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
       result = run(scoped_test_class)
 
       expect(result.result).to eq('skip')
-      expect(result.result_message).to include('A $next-question request must be made')
+      expect(result.result_message).to include('A $next-question request with a successful response must be made')
     end
 
     it 'only considers requests tagged for the configured workflow' do

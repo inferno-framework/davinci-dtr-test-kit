@@ -70,10 +70,12 @@ module DaVinciDTRTestKit
         Inferno will act as a Payer DTR Server while the tester launches DTR, retrieves the No Steady
         State Questionnaire, and continues the form once the client has calculated the first set of
         questions, after which the client is expected to stop the user because the calculations in the
-        next `$next-question` response never reach a steady state. To continue, the tester attests whether
-        the user was notified and prohibited from completing the form. Attesting false fails this test, and
-        the remaining tests are still evaluated.
+        next `$next-question` response never reach a steady state. To continue, the tester confirms via visual
+        inspection that the user was notified and prohibited from completing the form. Answering false fails
+        this test, and the remaining tests are still evaluated.
       )
+      flag_as_tester_initiated_exchange
+      flag_as_visual_inspection
       verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-67'
     end
 
