@@ -69,6 +69,27 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnairePackageRequestValid
     expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
   end
 
+  it 'passes when the request differs from the endpoint only in host or query string' do
+    stub_valid_resource
+    path = URI(qp_url).path
+    create_qp_request(params_json(order_param, coverage_param), url: "http://127.0.0.1:9999#{path}?session_path=abc")
+
+    result = run(described_class)
+
+    expect(result.result).to eq('pass')
+  end
+
+  it 'fails when the request was made to the same path in a different suite' do
+    stub_valid_resource
+    other_suite_url = qp_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr/')
+    create_qp_request(params_json(order_param, coverage_param), url: other_suite_url)
+
+    result = run(described_class)
+
+    expect(result.result).to eq('fail')
+    expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
+  end
+
   it 'fails when the request body is not valid JSON' do
     create_qp_request('not json')
 

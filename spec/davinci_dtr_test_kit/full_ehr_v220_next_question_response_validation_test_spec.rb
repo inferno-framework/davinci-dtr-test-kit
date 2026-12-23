@@ -3,7 +3,7 @@ require 'davinci_dtr_test_kit/full_ehr/v2.2.0/response/dtr_next_question_respons
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionResponseValidationTest do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
-  let(:next_question_url) { described_class.new.next_url }
+  let(:next_question_url) { "#{Inferno::Application['base_url']}/custom/#{suite_id}/fhir/Questionnaire/$next-question" }
 
   # Results returned directly by `run` never carry their `messages` (a repository quirk:
   # Results::create strips :messages from the params before building the in-memory entity,
@@ -50,14 +50,14 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionResponseValidationTe
     expect(result.result_message).to include('A Next Question request must be made')
   end
 
-  it 'fails and reports the wrong URL when the request was not made to the $next-question endpoint' do
+  it 'does not check the request URL, which is covered by the request validation test' do
     stub_valid_resource
     create_nq_request(bare_qr_json, url: '/some/other/url')
 
     result = run(described_class)
 
-    expect(result.result).to eq('fail')
-    expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
+    expect(result.result).to eq('pass')
+    expect(messages_for(result)).to_not include(a_string_matching(/Request made to wrong URL/))
   end
 
   it 'fails and does not attempt validation when the response is not valid JSON' do
