@@ -34,63 +34,56 @@
         {
           "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
           "valueExpression": {
-            "description": "Middle Value + 1. Listed before the item it depends on, so a single pass in item order does not reach the steady state of 3.",
+            "description": "0 until Middle Value has a value, then 1.",
             "language": "text/fhirpath",
-            "expression": "%resource.repeat(item).where(linkId = 'steady-state-middle').answer.value.first() + 1"
-          }
-        }
-      ],
-      "linkId": "steady-state-final",
-      "text": "Final Value (Middle Value + 1, enabled once Middle Value has a value)",
-      "type": "integer",
-      "enableWhen": [
-        {
-          "question": "steady-state-middle",
-          "operator": "exists",
-          "answerBoolean": true
-        }
-      ],
-      "required": true,
-      "readOnly": true
-    },
-    {
-      "extension": [
-        {
-          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
-          "valueExpression": {
-            "description": "Starting Value + 1. Listed before the item it depends on, so a single pass in item order does not reach the steady state of 2.",
-            "language": "text/fhirpath",
-            "expression": "%resource.repeat(item).where(linkId = 'steady-state-start').answer.value.first() + 1"
-          }
-        }
-      ],
-      "linkId": "steady-state-middle",
-      "text": "Middle Value (Starting Value + 1, enabled once Starting Value has a value)",
-      "type": "integer",
-      "enableWhen": [
-        {
-          "question": "steady-state-start",
-          "operator": "exists",
-          "answerBoolean": true
-        }
-      ],
-      "required": true,
-      "readOnly": true
-    },
-    {
-      "extension": [
-        {
-          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
-          "valueExpression": {
-            "description": "Always 1. Setting it enables Middle Value, which in turn enables Final Value.",
-            "language": "text/fhirpath",
-            "expression": "1"
+            "expression": "iif(%resource.repeat(item).where(linkId = 'steady-state-middle').answer.value.exists(), 1, 0)"
           }
         }
       ],
       "linkId": "steady-state-start",
-      "text": "Starting Value (always 1)",
+      "text": "Starting Value (0, or 1 once Middle Value has a value)",
       "type": "integer",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Starting Value, plus 1 once Final Value has a value.",
+            "language": "text/fhirpath",
+            "expression": "%resource.repeat(item).where(linkId = 'steady-state-start').answer.value.first() + iif(%resource.repeat(item).where(linkId = 'steady-state-final').answer.value.exists(), 1, 0)"
+          }
+        }
+      ],
+      "linkId": "steady-state-middle",
+      "text": "Middle Value (Starting Value, plus 1 once Final Value has a value)",
+      "type": "integer",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Starting Value + Middle Value.",
+            "language": "text/fhirpath",
+            "expression": "%resource.repeat(item).where(linkId = 'steady-state-start').answer.value.first() + %resource.repeat(item).where(linkId = 'steady-state-middle').answer.value.first()"
+          }
+        }
+      ],
+      "linkId": "steady-state-final",
+      "text": "Final Value (Starting Value + Middle Value, enabled once Starting Value is 1)",
+      "type": "integer",
+      "enableWhen": [
+        {
+          "question": "steady-state-start",
+          "operator": "=",
+          "answerInteger": 1
+        }
+      ],
       "required": true,
       "readOnly": true
     },
@@ -100,7 +93,7 @@
           "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
           "valueExpression": {
             "language": "text/fhirpath",
-            "expression": "item.where(linkId = 'steady-state-start').answer.exists()"
+            "expression": "item.where(linkId = 'steady-state-final').answer.value = 3"
           }
         },
         {
@@ -124,7 +117,7 @@
           "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
           "valueExpression": {
             "language": "text/fhirpath",
-            "expression": "item.where(linkId = 'steady-state-start').answer.exists()"
+            "expression": "item.where(linkId = 'steady-state-final').answer.value = 3"
           }
         },
         {

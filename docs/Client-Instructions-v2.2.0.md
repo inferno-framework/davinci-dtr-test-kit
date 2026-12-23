@@ -150,15 +150,16 @@ confirmation and is not counted toward Must Support coverage. Instead
 
 In its "No Steady State Handling" group, Inferno returns a two-stage adaptive
 Questionnaire whose logic uses FHIRPath only, so no CQL Libraries are needed. The
-first `$next-question` response returns three read-only calculated items, Final
-Value, Middle Value, and Starting Value. Each is calculated from the item listed after
-it and enabled only once that item has a value, so the client must iterate to reach
-the steady state of 1, 2, and 3. The next `$next-question` response adds Value A and
-Value B, two required, read-only items each calculated as the other plus one, so their
-values keep growing and never settle. The client must treat the Questionnaire as
-erroneous, end automatic population, report the error using
-`$log-questionnaire-errors`, and inform the user and prohibit them from completing the
-form.
+first `$next-question` response returns three read-only calculated items. Starting
+Value becomes 1 once Middle Value has a value, Middle Value is Starting Value plus 1
+once Final Value has a value, and Final Value is Starting Value + Middle Value, enabled
+once Starting Value is 1. A single pass gives 0 and 0, so the client must iterate to
+reach the steady state of 1, 2, and 3 before continuing the form. Once a
+`$next-question` request has Final Value 3, the response adds Value A and Value B, two
+required, read-only items each calculated as the other plus one, so their values keep
+growing and never settle. The client must treat the Questionnaire as erroneous, end
+automatic population, report the error using `$log-questionnaire-errors`, and inform
+the user and prohibit them from completing the form.
 
 This Questionnaire is also never completed, so the group has no rendering
 confirmation and is not counted toward Must Support coverage. Instead
@@ -168,8 +169,11 @@ confirmation and is not counted toward Must Support coverage. Instead
    the user of an issue with the Questionnaire, and prevented further completion of
    the form. Attesting false fails that test and Inferno still evaluates the rest.
 2. Inferno checks the `$questionnaire-package`, `$next-question` and
-   `$log-questionnaire-errors` requests, and that a `$next-question` request
-   included the steady state of the first set of questions.
+   `$log-questionnaire-errors` requests, and that the client made exactly two
+   `$next-question` requests: the initial request, and a second one with the steady
+   state of the first set of questions, after which the client stopped.
+3. A second dialog asks testers to attest that the logged OperationOutcome
+   contains no PHI.
 
 ## Tester-provided Questionnaire Tests Execution
 

@@ -4,7 +4,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
   let(:nq_url) { '/custom/dtr_full_ehr_v220/fhir/Questionnaire/$next-question' }
-  let(:steady_state) { { 'steady-state-final' => 3, 'steady-state-middle' => 2, 'steady-state-start' => 1 } }
+  let(:steady_state) { { 'steady-state-start' => 1, 'steady-state-middle' => 2, 'steady-state-final' => 3 } }
 
   def create_nq_request(request_body, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG])
     repo_create(
@@ -56,18 +56,17 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     expect(result.result_message).to include('A $next-question request must be made')
   end
 
-  it 'skips when no request answered the first set of questions' do
+  it 'skips when only the initial request was made' do
     create_nq_request(qr_json)
-    create_nq_request(qr_json('steady-state-start' => nil))
 
     result = run(described_class)
 
     expect(result.result).to eq('skip')
+    expect(result.result_message).to include('Only the initial $next-question request was made')
     expect(result.result_message).to include('Starting Value = 1, Middle Value = 2, Final Value = 3')
-    expect(result.result_message).to include('continue the form')
   end
 
-  it 'passes when a request carries the steady state, naming that request' do
+  it 'passes when the second request, after the initial one, carries the steady state' do
     create_nq_request(qr_json)
     create_nq_request(qr_json(steady_state))
 
@@ -77,20 +76,33 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     expect(result.result_message).to include('$next-question request 2 included the steady state')
   end
 
-  it 'passes when the steady state comes in a later request than an earlier partial one' do
-    create_nq_request(qr_json('steady-state-start' => 1))
-    create_nq_request(qr_json(steady_state.merge('no-steady-state-a' => 57, 'no-steady-state-b' => 58)))
+  it 'fails, reporting the values, when the second request has the values of a single pass' do
+    create_nq_request(qr_json)
+    create_nq_request(qr_json('steady-state-start' => 0, 'steady-state-middle' => 0, 'steady-state-final' => nil))
 
     result = run(described_class)
 
-    expect(result.result).to eq('pass'), result.result_message
-    expect(result.result_message).to include('$next-question request 2')
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to include('$next-question request 2 does not include the steady state')
+    expect(result.result_message).to include('It has Starting Value = 0, Middle Value = 0, Final Value = no answer')
+  end
+
+  it 'fails when the steady state only comes in a later request' do
+    create_nq_request(qr_json)
+    create_nq_request(qr_json('steady-state-start' => 1, 'steady-state-middle' => 1, 'steady-state-final' => 2))
+    create_nq_request(qr_json(steady_state))
+
+    result = run(described_class)
+
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to include('It has Starting Value = 1, Middle Value = 1, Final Value = 2')
   end
 
   it 'accepts the steady state wrapped in a Parameters resource and nested under another item' do
     nested = JSON.parse(qr_json).merge(
       'item' => [{ 'linkId' => 'group', 'item' => JSON.parse(qr_json(steady_state))['item'] }]
     )
+    create_nq_request(qr_json)
     create_nq_request(parameters_json(nested.to_json))
 
     result = run(described_class)
@@ -100,7 +112,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
 
   it 'compares values as numbers, so a decimal answer with the same value counts' do
     decimal = JSON.parse(qr_json(steady_state))
-    decimal['item'].first['answer'] = [{ 'valueDecimal' => 3.0 }]
+    decimal['item'].last['answer'] = [{ 'valueDecimal' => 3.0 }]
+    create_nq_request(qr_json)
     create_nq_request(decimal.to_json)
 
     result = run(described_class)
@@ -108,36 +121,24 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     expect(result.result).to eq('pass'), result.result_message
   end
 
-  it 'fails, reporting the latest answers, when the client did not iterate until the steady state' do
-    create_nq_request(qr_json('steady-state-start' => 1))
-    create_nq_request(qr_json('steady-state-middle' => 2, 'steady-state-start' => 1))
-
-    result = run(described_class)
-
-    expect(result.result).to eq('fail')
-    expect(result.result_message).to include('$next-question request 2')
-    expect(result.result_message)
-      .to include('has Starting Value = 1, Middle Value = 2, Final Value = no answer')
-  end
-
-  it 'fails when a value does not match the steady state' do
-    create_nq_request(qr_json(steady_state.merge('steady-state-final' => 4)))
-
-    result = run(described_class)
-
-    expect(result.result).to eq('fail')
-    expect(result.result_message).to include('Final Value = 4')
-  end
-
-  it 'ignores requests with an empty or unparseable body, while numbering by all requests' do
+  it 'fails when the second request has an empty body' do
+    create_nq_request(qr_json)
     create_nq_request('')
-    create_nq_request('not json')
-    create_nq_request(qr_json(steady_state))
 
     result = run(described_class)
 
-    expect(result.result).to eq('pass'), result.result_message
-    expect(result.result_message).to include('$next-question request 3')
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to eq('$next-question request 2 does not contain a QuestionnaireResponse.')
+  end
+
+  it 'fails when the second request body is not JSON' do
+    create_nq_request(qr_json)
+    create_nq_request('not json')
+
+    result = run(described_class)
+
+    expect(result.result).to eq('fail')
+    expect(result.result_message).to eq('$next-question request 2 does not contain a QuestionnaireResponse.')
   end
 
   describe 'scoping requests to a configured dtr_workflow_tag' do
@@ -154,21 +155,25 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionSteadyStateReachedTe
     end
 
     it 'ignores requests tagged for a different workflow' do
+      create_nq_request(qr_json, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'adaptive'])
       create_nq_request(qr_json(steady_state), tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'adaptive'])
 
       result = run(scoped_test_class)
 
       expect(result.result).to eq('skip')
+      expect(result.result_message).to include('A $next-question request must be made')
     end
 
     it 'only considers requests tagged for the configured workflow' do
-      create_nq_request(qr_json('steady-state-start' => 1), tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'adaptive'])
+      create_nq_request(qr_json, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'adaptive'])
+      create_nq_request(qr_json, tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'no_steady_state'])
+      create_nq_request(qr_json('steady-state-start' => 0), tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'adaptive'])
       create_nq_request(qr_json(steady_state), tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'no_steady_state'])
 
       result = run(scoped_test_class)
 
       expect(result.result).to eq('pass'), result.result_message
-      expect(result.result_message).to include('$next-question request 1')
+      expect(result.result_message).to include('$next-question request 2')
     end
   end
 end

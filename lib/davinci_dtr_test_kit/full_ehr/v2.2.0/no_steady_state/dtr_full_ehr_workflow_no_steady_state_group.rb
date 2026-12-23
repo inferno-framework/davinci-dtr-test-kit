@@ -1,16 +1,17 @@
-require_relative '../dtr_full_ehr_abstract_adaptive_group'
+require_relative '../dtr_full_ehr_abstract_error_scenario_group'
 require_relative 'dtr_next_question_steady_state_reached_test'
-require_relative '../request/dtr_log_questionnaire_errors_request_validation_test'
+require_relative 'dtr_next_question_stopped_after_no_steady_state_test'
 
 module DaVinciDTRTestKit
   # Scenario for ID-201: Inferno returns a two-stage adaptive Questionnaire. The first $next-question
-  # response returns calculated items whose enabling and values depend on each other but settle after a
-  # few iterations; the second adds two required, read-only items calculated from each other, so their
-  # values keep growing and never settle. The client is expected to reach the steady state of the first
-  # set, then recognize that the second can't reach one, log the error, and stop the user. The form is
-  # never completed, so the standard adaptive group is used without its rendering attestation and
-  # completion check, and the group is excluded from Must Support coverage.
-  class DTRFullEHRV220WorkflowNoSteadyState < DTRFullEHRV220AbstractAdaptive
+  # response returns calculated items whose values depend on each other but settle after a few
+  # iterations; once the client sends the settled values, the next response adds two required, read-only
+  # items calculated from each other, so their values keep growing and never settle. The client is
+  # expected to reach the steady state of the first set, then recognize that the second can't reach one,
+  # stop, log the error, and stop the user. The shared error scenario setup (no rendering attestation or
+  # completion check, no Must Support coverage, and the $log-questionnaire-errors group) comes from
+  # DTRFullEHRV220AbstractErrorScenario.
+  class DTRFullEHRV220WorkflowNoSteadyState < DTRFullEHRV220AbstractErrorScenario
     title 'No Steady State Handling'
     id :dtr_full_ehr_v220_workflow_no_steady_state
     description <<~DESCRIPTION
@@ -21,29 +22,28 @@ module DaVinciDTRTestKit
 
       Inferno returns its No Steady State Questionnaire, a two-stage adaptive Questionnaire whose logic
       uses FHIRPath only, so no CQL Libraries are needed. The first `$next-question` response returns three
-      calculated, read-only items: Final Value, Middle Value, and Starting Value. Each is calculated from the
-      item listed after it and enabled only once that item has a value, so the client must iterate to reach
-      the steady state of 1, 2, and 3
-      ([spec-66](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-66)). Once
-      these are sent, the next `$next-question` response adds Value A and Value B, two required, read-only
-      items each calculated as the other plus one, so their values keep growing and never settle. The client
-      is expected to treat the Questionnaire as erroneous, end automatic population, inform the user, and
-      stop the user from completing the form
+      calculated, read-only items. Starting Value becomes 1 once Middle Value has a value, Middle Value is
+      Starting Value plus 1 once Final Value has a value, and Final Value is Starting Value + Middle Value,
+      enabled once Starting Value is 1, so the client must iterate to reach the steady state of 1, 2, and 3
+      ([spec-66](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-66)). Once a
+      `$next-question` request has Final Value 3, the response adds Value A and Value B, two required,
+      read-only items each calculated as the other plus one, so their values keep growing and never settle.
+      The client is expected to treat the Questionnaire as erroneous, end automatic population, inform the
+      user, and stop the user from completing the form
       ([spec-67](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-67)).
 
-      Inferno checks that the `$questionnaire-package` and `$next-question` exchanges are conformant, that a
-      `$next-question` request included the steady state of the first set of questions, and that the client
-      reported the error with a conformant `$log-questionnaire-errors` request. The tester attests that the
-      user was informed and stopped. The Questionnaire is not counted toward Must Support coverage because it
-      is never completed.
+      Inferno checks that the `$questionnaire-package` and `$next-question` exchanges are conformant, that the
+      client made exactly two `$next-question` requests (the initial request and one with the steady state of
+      the first set of questions), and that the client reported the error with a conformant
+      `$log-questionnaire-errors` request. The tester attests that the user was informed and stopped, and
+      separately that no PHI was logged. The Questionnaire is not counted toward Must Support coverage
+      because it is never completed.
     DESCRIPTION
     run_as_group
 
     config(
       options: {
-        qp_single_use: true,
         dtr_workflow_tag: 'no_steady_state',
-        dtr_exclude_from_questionnaire_must_support: true,
         qp_response_template_fixture: File.join('no_steady_state', 'parameters_questionnaire_no_steady_state.json'),
         nq_questionnaire_template_fixture: File.join('no_steady_state', 'no_steady_state_next_question_template.json'),
         interaction_attestation: {
@@ -61,12 +61,8 @@ module DaVinciDTRTestKit
       }
     )
 
-    interaction_group, _package_group, next_question_group = groups
+    interaction_group, _package_group, next_question_group, log_errors_group = groups
 
-    # The form is never completed, so the rendering attestation and the completion check of the
-    # standard adaptive group don't apply.
-    interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
-    interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
       id :dtr_full_ehr_v220_no_steady_state_interaction_wait
       title 'Retrieve the Questionnaire and stop when no steady state can be reached'
@@ -82,32 +78,32 @@ module DaVinciDTRTestKit
     end
 
     next_question_group.test from: :dtr_full_ehr_v220_nq_steady_state_reached
+    next_question_group.test from: :dtr_full_ehr_v220_nq_stopped_after_no_steady_state
 
-    group do
-      title '$log-questionnaire-errors'
+    # The shared request check describes malformed CQL (spec-78), so this scenario gets its own copy.
+    log_errors_group.replace :dtr_full_ehr_v220_log_errors_request_validation,
+                             :dtr_full_ehr_v220_log_errors_request_validation do
+      id :dtr_full_ehr_v220_no_steady_state_log_errors_request_validation
+      description %(
+        The DTR IG [requires](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-67)
+        that, when dependencies mean a steady state cannot be reached, the client treat the Questionnaire
+        as erroneous. DTR clients report Questionnaire errors to the payer using the
+        [`$log-questionnaire-errors`](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html)
+        operation, which DTR applications
+        [SHALL support](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-1).
 
-      test from: :dtr_full_ehr_v220_log_errors_request_validation do
-        description %(
-          The DTR IG [requires](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-67)
-          that, when dependencies mean a steady state cannot be reached, the client treat the Questionnaire
-          as erroneous. DTR clients report Questionnaire errors to the payer using the
-          [`$log-questionnaire-errors`](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html)
-          operation, which DTR applications
-          [SHALL support](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-1).
-
-          During this test, Inferno verifies that each `$log-questionnaire-errors` request was sent to
-          Inferno's `$log-questionnaire-errors` endpoint with a Parameters resource that conforms to the
-          [DTR Log Questionnaire Errors Input Parameters](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-log-errors-input-parameters.html)
-          profile, which requires a `questionnaire` canonical and an `operationOutcome` resource, and
-          that the canonical identifies the Questionnaire Inferno returned during the interaction. The
-          canonical
-          [SHOULD be version-specific](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-3),
-          so a canonical without a version produces a warning rather than a failure.
-        )
-        verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-1',
-                              'hl7.fhir.us.davinci-dtr_2.2.0@oper-3',
-                              'hl7.fhir.us.davinci-dtr_2.2.0@spec-67'
-      end
+        During this test, Inferno verifies that each `$log-questionnaire-errors` request was sent to
+        Inferno's `$log-questionnaire-errors` endpoint with a Parameters resource that conforms to the
+        [DTR Log Questionnaire Errors Input Parameters](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/StructureDefinition-dtr-log-errors-input-parameters.html)
+        profile, which requires a `questionnaire` canonical and an `operationOutcome` resource, and
+        that the canonical identifies the Questionnaire Inferno returned during the interaction. The
+        canonical
+        [SHOULD be version-specific](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-3),
+        so a canonical without a version produces a warning rather than a failure.
+      )
+      verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-1',
+                            'hl7.fhir.us.davinci-dtr_2.2.0@oper-3',
+                            'hl7.fhir.us.davinci-dtr_2.2.0@spec-67'
     end
   end
 end

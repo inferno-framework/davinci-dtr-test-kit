@@ -1,4 +1,4 @@
-require 'davinci_dtr_test_kit/full_ehr/v2.2.0/cql_error/log_questionnaire_errors_no_phi_attestation_test'
+require 'davinci_dtr_test_kit/full_ehr/v2.2.0/interaction/log_questionnaire_errors_no_phi_attestation_test'
 
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220LogQuestionnaireErrorsNoPHIAttestationTest do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }

@@ -1,5 +1,6 @@
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/no_steady_state/dtr_full_ehr_workflow_no_steady_state_group'
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/no_steady_state/dtr_next_question_steady_state_reached_test'
+require 'davinci_dtr_test_kit/full_ehr/v2.2.0/cql_error/dtr_full_ehr_workflow_cql_error_group'
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/package_questionnaire_templates'
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/dtr_full_ehr_suite'
 require 'davinci_dtr_test_kit/full_ehr/fixture_loader'
@@ -100,29 +101,40 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
       end
     end
 
-    it 'list each item of the first set before the item it is calculated from and enabled by' do
-      steady_state_link_ids.each_cons(2) do |link_id, dependency|
-        item = template_item(link_id)
+    it 'only enable an item from an item listed before it, so the validator has no ordering warnings' do
+      template_fixture.item.each_with_index do |item, index|
+        earlier_link_ids = template_fixture.item.first(index).map(&:linkId)
 
-        expect(extension_expression(item, calculated_expression_url).expression)
-          .to eq("%resource.repeat(item).where(linkId = '#{dependency}').answer.value.first() + 1")
-        expect(item.enableWhen.map { |condition| [condition.question, condition.operator, condition.answerBoolean] })
-          .to eq([[dependency, 'exists', true]])
+        expect(item.enableWhen.map(&:question)).to all(be_in(earlier_link_ids))
       end
     end
 
-    it 'start the first set from a constant that settles at the values the steady state test expects' do
-      start = template_item(steady_state_link_ids.last)
+    it 'calculate the first set from each other, so it needs several passes to settle' do
+      value = ->(link_id) { "%resource.repeat(item).where(linkId = '#{link_id}').answer.value" }
+      start, middle, final = steady_state_link_ids.map { |link_id| template_item(link_id) }
 
-      expect(extension_expression(start, calculated_expression_url).expression).to eq('1')
-      expect(start.enableWhen).to be_empty
-      expect(steady_state_answers.map { |expected| expected[:value] }).to eq([3, 2, 1])
+      expect(extension_expression(start, calculated_expression_url).expression)
+        .to eq("iif(#{value['steady-state-middle']}.exists(), 1, 0)")
+      expect(extension_expression(middle, calculated_expression_url).expression)
+        .to eq("#{value['steady-state-start']}.first() + iif(#{value['steady-state-final']}.exists(), 1, 0)")
+      expect(extension_expression(final, calculated_expression_url).expression)
+        .to eq("#{value['steady-state-start']}.first() + #{value['steady-state-middle']}.first()")
+      expect([start, middle].map(&:enableWhen)).to all(be_empty)
+      expect(final.enableWhen.map { |condition| [condition.question, condition.operator, condition.answerInteger] })
+        .to eq([['steady-state-start', '=', 1]])
     end
 
-    it 'return the loop only after the first set is answered' do
+    it 'settle the first set at the values the steady state test expects' do
+      # Pass 1 gives Starting Value 0 and Middle Value 0, with Final Value not yet enabled; pass 2 gives
+      # 1, 1 and 2; pass 3 gives 1, 2 and 3, which pass 4 doesn't change.
+      expect(steady_state_answers.to_h { |expected| [expected[:link_id], expected[:value]] })
+        .to eq('steady-state-start' => 1, 'steady-state-middle' => 2, 'steady-state-final' => 3)
+    end
+
+    it 'return the loop only once a request has Final Value 3' do
       loop_link_ids.each do |link_id|
         expect(extension_expression(template_item(link_id), inclusion_criteria_url).expression)
-          .to eq("item.where(linkId = 'steady-state-start').answer.exists()")
+          .to eq("item.where(linkId = 'steady-state-final').answer.value = 3")
       end
     end
 
@@ -139,22 +151,26 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
   end
 
   describe 'group wiring' do
-    it 'extends the standard adaptive group' do
-      expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive)
+    it 'extends the error scenario group, which builds on the standard adaptive group' do
+      expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractErrorScenario)
+      expect(described_class).to be < DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive
       expect(described_class.groups.map(&:title))
         .to eq(['Interaction', '$questionnaire-package', '$next-question', '$log-questionnaire-errors'])
     end
 
-    it 'keeps the package and next-question validation and adds the scenario tests' do
-      test_ids = all_tests(described_class).map { |test| test.id.to_s }
+    it 'keeps the package and next-question validation and adds the scenario tests in order' do
+      test_ids = described_class.groups.map { |group| group.tests.map { |test| test.id.to_s.split('-').last } }
 
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_no_steady_state_interaction_wait'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_qp_request_validation'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_qp_response_validation'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_nq_request_validation'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_nq_response_validation'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_nq_steady_state_reached'))
-      expect(test_ids).to include(a_string_ending_with('dtr_full_ehr_v220_log_errors_request_validation'))
+      expect(test_ids).to eq(
+        [
+          ['dtr_full_ehr_v220_no_steady_state_interaction_wait'],
+          ['dtr_full_ehr_v220_qp_request_validation', 'dtr_full_ehr_v220_qp_response_validation'],
+          ['dtr_full_ehr_v220_nq_request_validation', 'dtr_full_ehr_v220_nq_response_validation',
+           'dtr_full_ehr_v220_nq_steady_state_reached', 'dtr_full_ehr_v220_nq_stopped_after_no_steady_state'],
+          ['dtr_full_ehr_v220_no_steady_state_log_errors_request_validation',
+           'dtr_full_ehr_v220_log_errors_no_phi_attestation']
+        ]
+      )
     end
 
     it 'removes the rendering attestation and the completion check, which need a completed form' do
@@ -167,11 +183,13 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
 
     it 'leaves the standard adaptive group and the CQL error group as they were' do
       adaptive_ids = all_tests(DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive).map { |test| test.id.to_s }
-      cql_error_log_test = all_tests(DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError)
+      cql_error_tests = all_tests(DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError)
+      cql_error_log_test = cql_error_tests
         .find { |test| test.id.to_s.end_with?('dtr_full_ehr_v220_log_errors_request_validation') }
 
       expect(adaptive_ids).to include(a_string_ending_with('dtr_full_ehr_v220_ui_display_and_interaction'))
       expect(adaptive_ids).to_not include(a_string_ending_with('dtr_full_ehr_v220_nq_steady_state_reached'))
+      expect(cql_error_tests.map { |test| test.id.to_s }).to_not include(a_string_including('no_steady_state'))
       expect(cql_error_log_test.verifies_requirements).to include('hl7.fhir.us.davinci-dtr_2.2.0@spec-78')
       expect(cql_error_log_test.verifies_requirements).to_not include('hl7.fhir.us.davinci-dtr_2.2.0@spec-67')
       expect(cql_error_log_test.description).to include('malformed CQL')
@@ -189,18 +207,22 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
       expect(options[:interaction_attestation].values.join).to_not include('%<')
     end
 
-    it 'links the attestation and the mechanical checks to their requirements' do
+    it 'links the attestations and the mechanical checks to their requirements' do
       expect(find_test('dtr_full_ehr_v220_no_steady_state_interaction_wait').verifies_requirements)
         .to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-67'])
       expect(find_test('dtr_full_ehr_v220_nq_steady_state_reached').verifies_requirements)
         .to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-66'])
-      expect(find_test('dtr_full_ehr_v220_log_errors_request_validation').verifies_requirements)
+      expect(find_test('dtr_full_ehr_v220_nq_stopped_after_no_steady_state').verifies_requirements)
+        .to eq(['hl7.fhir.us.davinci-dtr_2.2.0@spec-67'])
+      expect(find_test('dtr_full_ehr_v220_no_steady_state_log_errors_request_validation').verifies_requirements)
         .to contain_exactly('hl7.fhir.us.davinci-dtr_2.2.0@oper-1', 'hl7.fhir.us.davinci-dtr_2.2.0@oper-3',
                             'hl7.fhir.us.davinci-dtr_2.2.0@spec-67')
+      expect(find_test('dtr_full_ehr_v220_log_errors_no_phi_attestation').verifies_requirements)
+        .to eq(['hl7.fhir.us.davinci-dtr_2.2.0@oper-2-B'])
     end
 
     it 'describes the logged error as the Questionnaire that cannot reach a steady state, not malformed CQL' do
-      description = find_test('dtr_full_ehr_v220_log_errors_request_validation').description
+      description = find_test('dtr_full_ehr_v220_no_steady_state_log_errors_request_validation').description
 
       expect(description).to include('#ci-c-spec-67', 'steady state cannot be reached')
       expect(description).to_not include('malformed CQL')

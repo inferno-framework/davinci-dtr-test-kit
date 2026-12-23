@@ -6,27 +6,31 @@ module DaVinciDTRTestKit
     include QuestionnaireHelper
 
     # The first set of questions in fixtures/no_steady_state/no_steady_state_next_question_template.json
-    # and the answers they settle on. Each is listed before the item it depends on and enabled only
-    # once that item has a value, so the client must iterate to reach these values.
+    # and the answers they settle on. Each value depends on the others, so the client must iterate to
+    # reach these values.
     STEADY_STATE_ANSWERS = [
-      { link_id: 'steady-state-final', text: 'Final Value', value: 3 },
+      { link_id: 'steady-state-start', text: 'Starting Value', value: 1 },
       { link_id: 'steady-state-middle', text: 'Middle Value', value: 2 },
-      { link_id: 'steady-state-start', text: 'Starting Value', value: 1 }
+      { link_id: 'steady-state-final', text: 'Final Value', value: 3 }
     ].freeze
 
     id :dtr_full_ehr_v220_nq_steady_state_reached
-    title 'Client iterates the first set of questions until a steady state is reached'
+    title 'Client iterates the first set of questions to a steady state before its second $next-question request'
     description %(
       The DTR IG [requires](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-66)
       that, when pre-populated or calculated answers determine whether other items are enabled, DTR
       clients iterate as necessary until a steady state is reached.
 
-      During this test, Inferno verifies that a `$next-question` request the client sent includes the
-      steady state of the first set of questions in Inferno's No Steady State Questionnaire: Starting
-      Value is 1, Middle Value is 2, and Final Value is 3. Each item is calculated from the item listed
-      after it and is enabled only once that item has a value, so a single pass through the items in
-      order does not reach these values. The test is skipped if no `$next-question` request included
-      an answer to any of these questions.
+      Inferno's No Steady State Questionnaire returns its first set of questions in the response to the
+      client's initial `$next-question` request. Starting Value becomes 1 once Middle Value has a value,
+      Middle Value is Starting Value plus 1 once Final Value has a value, and Final Value is Starting
+      Value + Middle Value, enabled once Starting Value is 1. A single pass through the items gives
+      Starting Value 0 and Middle Value 0, and only repeated calculation reaches the steady state of
+      Starting Value 1, Middle Value 2, and Final Value 3.
+
+      During this test, Inferno verifies that the client's second `$next-question` request, the one after
+      the initial request, includes that steady state. The test is skipped if the client made fewer than
+      two `$next-question` requests.
     )
 
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-66'
@@ -41,37 +45,27 @@ module DaVinciDTRTestKit
     run do
       requests = load_tagged_requests(*target_tags).sort_by { |request| request.index.to_i }
       skip_if requests.blank?, 'A $next-question request must be made prior to running this test'
+      skip_if requests.length < 2,
+              'Only the initial $next-question request was made. Once the client has calculated the first set ' \
+              "of questions (#{expected_answers_display}), continue the form so that it sends them to Inferno."
 
-      answered = answered_steady_state_requests(requests)
-      skip_if answered.empty?,
-              'No $next-question request included an answer to the first set of questions (' \
-              "#{expected_answers_display}). Once the client has calculated them, continue the form so that it " \
-              'sends them to Inferno.'
+      answers = steady_state_answers_in(requests[1])
+      assert answers.present?, '$next-question request 2 does not contain a QuestionnaireResponse.'
+      assert steady_state?(answers),
+             '$next-question request 2 does not include the steady state of the first set of questions ' \
+             "(#{expected_answers_display}). It has #{answers_display(answers)}. Clients must iterate item " \
+             'enabling and calculation until a steady state is reached before continuing the form.'
 
-      steady_state_number, = answered.find { |_number, answers| steady_state?(answers) }
-      latest_number, latest_answers = answered.last
-      assert steady_state_number.present?,
-             'No $next-question request included the steady state of the first set of questions ' \
-             "(#{expected_answers_display}). The latest one to answer them, $next-question request " \
-             "#{latest_number}, has #{answers_display(latest_answers)}. Clients must iterate item enabling and " \
-             'calculation until a steady state is reached.'
-
-      pass "$next-question request #{steady_state_number} included the steady state of the first set of " \
-           "questions (#{expected_answers_display})."
+      pass '$next-question request 2 included the steady state of the first set of questions ' \
+           "(#{expected_answers_display})."
     end
 
-    # [request number, answers by linkId] for each request whose QuestionnaireResponse answers at least
-    # one of the first set of questions, numbered by position among all $next-question requests.
-    # parsed_operation_bodies leaves out requests whose body is empty or isn't valid JSON.
-    def answered_steady_state_requests(requests)
-      requests.each_with_index.filter_map do |request, index|
-        _request, request_body = parsed_operation_bodies([request], body: :request_body).first
-        questionnaire_response = questionnaire_response_from_next_question_request(request_body)
-        next if questionnaire_response.nil?
-
-        answers = steady_state_answers(questionnaire_response)
-        [index + 1, answers] unless answers.values.all?(&:nil?)
-      end
+    # The answers to the first set of questions in the request's QuestionnaireResponse, or nil when the
+    # body is empty or isn't a QuestionnaireResponse or a Parameters resource holding one.
+    def steady_state_answers_in(request)
+      _request, request_body = parsed_operation_bodies([request], body: :request_body).first
+      questionnaire_response = questionnaire_response_from_next_question_request(request_body)
+      steady_state_answers(questionnaire_response) if questionnaire_response.present?
     end
 
     # The value of the first answer to each of the first set of questions, by linkId. Items can be
@@ -96,11 +90,11 @@ module DaVinciDTRTestKit
     end
 
     def expected_answers_display
-      STEADY_STATE_ANSWERS.reverse.map { |expected| "#{expected[:text]} = #{expected[:value]}" }.join(', ')
+      STEADY_STATE_ANSWERS.map { |expected| "#{expected[:text]} = #{expected[:value]}" }.join(', ')
     end
 
     def answers_display(answers)
-      STEADY_STATE_ANSWERS.reverse.map do |expected|
+      STEADY_STATE_ANSWERS.map do |expected|
         value = answers[expected[:link_id]]
         "#{expected[:text]} = #{value.nil? ? 'no answer' : value}"
       end.join(', ')
