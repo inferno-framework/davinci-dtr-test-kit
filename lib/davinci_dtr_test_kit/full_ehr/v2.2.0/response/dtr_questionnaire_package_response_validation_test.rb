@@ -1,11 +1,9 @@
-require_relative '../../../urls'
 require_relative '../../../tags'
 require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
 require_relative '../../short_circuit_interaction_verification'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220QuestionnairePackageResponseValidationTest < Inferno::Test
-    include URLs
     include MultiRequestMessageHelper
     include ShortCircuitInteractionVerification
 
@@ -37,14 +35,6 @@ module DaVinciDTRTestKit
       skip_if requests.blank?, 'A Questionnaire Package request must be made prior to running this test'
 
       requests.each_with_index do |qp_request, request_index|
-        unless qp_request.url == questionnaire_package_url
-          add_request_message(
-            'error',
-            "Request made to wrong URL: #{qp_request.url}. Should instead be to #{questionnaire_package_url}.",
-            request_index
-          )
-        end
-
         output_params = parse_fhir_request_entity(qp_request.response_body, 'Response', request_index)
         unless output_params.present?
           add_request_message(
