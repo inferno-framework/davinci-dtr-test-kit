@@ -115,6 +115,10 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError do # rubocop:di
         .to eq(['Interaction', '$questionnaire-package', '$next-question', '$log-questionnaire-errors'])
     end
 
+    it 'tells the $log-questionnaire-errors tests which item has the malformed CQL' do
+      expect(options[:cql_error_item_link_id]).to eq('2')
+    end
+
     it 'keeps the package and next-question validation and adds the scenario tests' do
       test_ids = all_tests(described_class).map { |test| test.id.to_s }
 

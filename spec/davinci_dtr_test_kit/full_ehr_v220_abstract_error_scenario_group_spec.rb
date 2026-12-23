@@ -1,6 +1,7 @@
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/dtr_full_ehr_abstract_error_scenario_group'
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/cql_error/dtr_full_ehr_workflow_cql_error_group'
 require 'davinci_dtr_test_kit/full_ehr/v2.2.0/no_steady_state/dtr_full_ehr_workflow_no_steady_state_group'
+require 'davinci_dtr_test_kit/full_ehr/v2.2.0/dtr_full_ehr_suite'
 
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220AbstractErrorScenario do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }
@@ -41,8 +42,9 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220AbstractErrorScenario do # ruboc
       .to eq(['dtr_full_ehr_v220_log_errors_request_validation', 'dtr_full_ehr_v220_log_errors_no_phi_attestation'])
   end
 
-  it 'is used by both error scenarios, which share its options and the no PHI attestation' do
-    [DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError, DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState]
+  it 'is used by all the error scenarios, which share its options and the no PHI attestation' do
+    [DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError, DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLPrepopulationError,
+     DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState]
       .each do |scenario|
         expect(scenario.superclass).to eq(described_class)
         expect(scenario.config.options).to include(shared_options)

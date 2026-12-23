@@ -26,6 +26,10 @@ module DaVinciDTRTestKit
       canonical
       [SHOULD be version-specific](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-3),
       so a canonical without a version produces a warning rather than a failure.
+
+      If no `$log-questionnaire-errors` request was made, this test fails when Inferno returned the item
+      containing the malformed CQL, because the client saw the error and did not report it. It is
+      skipped when the client never received that item.
     )
 
     verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-1',
@@ -60,7 +64,7 @@ module DaVinciDTRTestKit
 
     run do
       requests = load_tagged_requests(*target_tags)
-      skip_if requests.blank?, 'A $log-questionnaire-errors request must be made prior to running this test'
+      fail_or_skip_without_log_errors_request if requests.blank?
 
       requests.each_with_index do |log_request, request_index|
         unless log_request.url == log_questionnaire_errors_url

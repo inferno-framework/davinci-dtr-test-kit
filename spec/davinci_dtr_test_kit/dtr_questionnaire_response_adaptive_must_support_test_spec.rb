@@ -1,7 +1,7 @@
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnaireResponseAdaptiveMustSupportTest do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
-  let(:tags) { [DaVinciDTRTestKit::CLIENT_NEXT_TAG] }
+  let(:tags) { [DaVinciDTRTestKit::CLIENT_QUESTIONNAIRE_MUST_SUPPORT, DaVinciDTRTestKit::CLIENT_NEXT_TAG] }
 
   def create_nq_request(request_body, request_tags: tags)
     repo_create(
@@ -50,6 +50,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220QuestionnaireResponseAdaptiveMus
   end
 
   it 'skips when no $next-question requests have been made' do
+    result = run(described_class)
+
+    expect(result.result).to eq('skip')
+    expect(result.result_message).to include('Requests must be made')
+  end
+
+  it 'ignores $next-question requests from groups excluded from must support, such as Error Handling' do
+    create_nq_request(questionnaire_response_hash.to_json,
+                      request_tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'cql_prepopulation_error'])
+
     result = run(described_class)
 
     expect(result.result).to eq('skip')

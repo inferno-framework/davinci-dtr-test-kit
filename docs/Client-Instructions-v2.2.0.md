@@ -65,6 +65,46 @@ to display and interact with the Questionnaire. However, it can and does check
 the client's requests and Inferno's simulated responses for conformance to
 DTR profiles and requirements.
 
+The Standard Questionnaire group replaces this general confirmation with specific
+visual inspections, described below.
+
+## Standard Questionnaire Tests Execution
+
+The "Standard Questionnaire" group checks that the client can complete a standard
+(not adaptive) Questionnaire. It must be executed after the group "1 Client
+Registration". Inferno always returns its Standard Questionnaire, which
+has five questions, each labeled with what it demonstrates:
+1. **Last Name (pre-populated)**: required, pre-populated with the patient's last name using
+   an `initialExpression`.
+2. **First Name (choose from candidates)**: required, offers the patient's given names as
+   candidates using a `candidateExpression`.
+3. **Full Name (calculated)**: read-only, calculated from the first and last name answers using
+   a `calculatedExpression`.
+4. **Add a Comment?**: enables the next question when answered yes.
+5. **Comment (required when enabled, at least 5 characters)**: required once it is enabled, with a
+   minimum length of 5 characters.
+
+All expressions are FHIRPath, so no CQL Libraries are needed. Testers must launch DTR for a
+Patient that has a recorded first (given) and last name.
+
+In the first "User Action Required" dialog, testers launch DTR so that the client requests the
+Questionnaire. Inferno continues automatically as soon as it receives the `$questionnaire-package`
+request. Testers then keep the form open and, in four visual inspection dialogs, follow the steps
+given and confirm, true or false, that:
+1. Last Name was pre-populated and the patient's given names were offered as First Name
+   candidates.
+2. Full Name was calculated when a First Name candidate was chosen, and updated when a different
+   first name was typed in.
+3. Comment was displayed when Add a Comment? was answered yes and hidden when it was answered no.
+4. Comment was flagged while it was empty or shorter than 5 characters, the form could not be
+   marked as complete until it was valid, and the DTR client then let the user mark the form as
+   complete rather than doing so automatically.
+
+Reporting that the DTR client did not behave as expected fails only that test, and Inferno still
+evaluates the `$questionnaire-package` request and response. If no Questionnaire was returned,
+for example because the request was rejected, the visual inspections skip and the request and
+response validation tests report the problem.
+
 ## Pre-populated Answers and Answer Origin Tests Execution
 
 Group "2.3 Pre-populated Answers and Answer Origin" checks that the client can
@@ -148,6 +188,32 @@ confirmation and is not counted toward Must Support coverage. Instead
 3. A second dialog asks testers to attest that the logged OperationOutcome
    contains no PHI.
 
+In its "CQL Pre-population Error Handling" group, Inferno returns an adaptive
+Questionnaire with one required question, Patient Last Name, whose
+`initialExpression` contains malformed CQL. Because that CQL is only used for
+pre-population, the client must report the error using
+`$log-questionnaire-errors`, warn the user that pre-population failed, and let
+the user answer the question manually and complete the form. The
+Questionnaire is designed to trigger an error, so neither it nor the
+QuestionnaireResponses sent with it are counted toward Must Support coverage.
+1. The "User Action Required" dialog asks testers to attest, true or false,
+   that the DTR client warned the user that pre-population failed for Patient
+   Last Name and that the user was able to answer it manually and complete the
+   form. Attesting false fails that test and Inferno still evaluates the rest.
+2. Inferno checks that the Questionnaire was completed and that Patient Last
+   Name has an answer whose information-origin `source` is `manual`. A missing
+   information-origin extension produces a warning, not a failure.
+3. Inferno checks the `$questionnaire-package`, `$next-question` and
+   `$log-questionnaire-errors` requests.
+4. A second dialog asks testers to attest that the logged OperationOutcome
+   contains no PHI.
+
+In both groups, if Inferno returned the item with the malformed CQL but the
+client made no `$log-questionnaire-errors` request, the
+`$log-questionnaire-errors` request test fails. If the client never received
+that item, it is skipped. The no-PHI attestation is skipped whenever no
+`$log-questionnaire-errors` request was made.
+
 In its "No Steady State Handling" group, Inferno returns a two-stage adaptive
 Questionnaire whose logic uses FHIRPath only, so no CQL Libraries are needed. The
 first `$next-question` response returns three read-only calculated items. Starting
@@ -171,7 +237,9 @@ confirmation and is not counted toward Must Support coverage. Instead
 2. Inferno checks the `$questionnaire-package`, `$next-question` and
    `$log-questionnaire-errors` requests, and that the client made exactly two
    `$next-question` requests: the initial request, and a second one with the steady
-   state of the first set of questions, after which the client stopped.
+   state of the first set of questions, after which the client stopped. If Inferno
+   returned Value A and Value B but the client made no `$log-questionnaire-errors`
+   request, the `$log-questionnaire-errors` request test fails.
 3. A second dialog asks testers to attest that the logged OperationOutcome
    contains no PHI.
 
@@ -207,6 +275,8 @@ for coverage of all required DTR features. Only interactions performed during th
 execution of a particular group will be considered. This means, e.g., that if you execute
 group "3.1 Additional Questionnaires for Must Support Coverage" twice during a session,
 only the Questionnaires completed during the second execution will be evaluated.
+Requests and responses from the "Error Handling" groups are never considered,
+because their Questionnaires are designed to trigger errors.
 
 In particular, Inferno checks for support for all features marked as must support
 on DTR Questionnaires, including

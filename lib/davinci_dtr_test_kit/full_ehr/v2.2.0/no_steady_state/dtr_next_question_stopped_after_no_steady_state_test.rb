@@ -54,26 +54,7 @@ module DaVinciDTRTestKit
     end
 
     def response_returned_no_steady_state_items?(request)
-      return false unless request.status == 200
-
-      questionnaire = contained_questionnaire_from_questionnaire_response(
-        questionnaire_response_from_next_question_response(parsed_response(request))
-      )
-      return false if questionnaire.nil?
-
-      nested_items(questionnaire.item).any? { |item| NO_STEADY_STATE_LINK_IDS.include?(item.linkId) }
-    end
-
-    def parsed_response(request)
-      return nil if request.response_body.blank?
-
-      FHIR.from_contents(request.response_body)
-    rescue JSON::ParserError
-      nil
-    end
-
-    def nested_items(items)
-      Array.wrap(items).flat_map { |item| [item] + nested_items(item.item) }
+      NO_STEADY_STATE_LINK_IDS.any? { |link_id| next_question_response_returned_item?(request, link_id) }
     end
   end
 end

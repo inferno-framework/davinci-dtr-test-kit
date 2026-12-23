@@ -100,10 +100,31 @@ module DaVinciDTRTestKit
         canonical
         [SHOULD be version-specific](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/OperationDefinition-log-questionnaire-errors.html#ci-c-oper-3),
         so a canonical without a version produces a warning rather than a failure.
+
+        If no `$log-questionnaire-errors` request was made, this test fails when Inferno returned Value A
+        and Value B, because the client saw the error and did not report it. It is skipped when the client
+        never received them.
       )
       verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@oper-1',
                             'hl7.fhir.us.davinci-dtr_2.2.0@oper-3',
                             'hl7.fhir.us.davinci-dtr_2.2.0@spec-67'
+
+      # When no $log-questionnaire-errors request was made, the shared check talks about malformed CQL.
+      # Here the client should have reported the error once Inferno returned Value A and Value B.
+      def fail_or_skip_without_log_errors_request
+        loop_returned = load_tagged_requests(CLIENT_NEXT_TAG, config.options[:dtr_workflow_tag]).any? do |request|
+          DTRFullEHRV220NextQuestionStoppedAfterNoSteadyStateTest::NO_STEADY_STATE_LINK_IDS.any? do |link_id|
+            next_question_response_returned_item?(request, link_id)
+          end
+        end
+
+        assert !loop_returned,
+               'Inferno returned Value A and Value B, which never reach a steady state, but the client made no ' \
+               '$log-questionnaire-errors request. Clients must report the error to the payer.'
+
+        skip 'No $log-questionnaire-errors request was made, and no $next-question response returned Value A ' \
+             'and Value B, so the client had no error to report.'
+      end
     end
   end
 end

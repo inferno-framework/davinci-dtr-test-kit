@@ -228,15 +228,69 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowNoSteadyState do # ruboc
       expect(description).to_not include('malformed CQL')
     end
 
-    it 'is in the Error Handling group of the v2.2.0 client suite, after CQL Error Handling' do
+    it 'is in the Error Handling group of the v2.2.0 client suite, after the CQL error groups' do
       suite_groups = DaVinciDTRTestKit::DTRFullEHRSuiteV220.groups
       error_handling = suite_groups.find { |group| group.id.to_s.end_with?('dtr_full_ehr_v220_error_handling') }
       scenarios = suite_groups.find { |group| group.id.to_s.end_with?('dtr_full_ehr_v220_questionnaire_workflows') }
 
       expect(error_handling.groups.map { |group| group.id.to_s.split('-').last })
-        .to eq(['dtr_full_ehr_v220_workflow_cql_error', 'dtr_full_ehr_v220_workflow_no_steady_state'])
+        .to eq(['dtr_full_ehr_v220_workflow_cql_error', 'dtr_full_ehr_v220_workflow_cql_prepopulation_error',
+                'dtr_full_ehr_v220_workflow_no_steady_state'])
       expect(scenarios.groups.map { |group| group.id.to_s })
         .to_not include(a_string_ending_with('dtr_full_ehr_v220_workflow_no_steady_state'))
+    end
+  end
+
+  describe 'the $log-questionnaire-errors request check when no request was made' do
+    let(:result) { repo_create(:result, test_session_id: test_session.id) }
+    # The copy mounted in the suite, which has the group's config.
+    let(:log_errors_test) do
+      error_handling = DaVinciDTRTestKit::DTRFullEHRSuiteV220.groups
+        .find { |group| group.id.to_s.end_with?('dtr_full_ehr_v220_error_handling') }
+      all_tests(error_handling)
+        .find { |test| test.id.to_s.end_with?('dtr_full_ehr_v220_no_steady_state_log_errors_request_validation') }
+    end
+
+    def create_nq_request(*link_ids)
+      repo_create(
+        :request,
+        direction: 'incoming',
+        url: '/custom/dtr_full_ehr_v220/fhir/Questionnaire/$next-question',
+        test_session_id: test_session.id,
+        result:,
+        request_body: '{}',
+        response_body: {
+          resourceType: 'QuestionnaireResponse',
+          status: 'in-progress',
+          contained: [{ resourceType: 'Questionnaire', id: 'q', status: 'draft',
+                        item: link_ids.map { |link_id| { linkId: link_id, type: 'integer' } } }]
+        }.to_json,
+        tags: [DaVinciDTRTestKit::CLIENT_NEXT_TAG, 'no_steady_state'],
+        status: 200
+      )
+    end
+
+    it 'skips, without mentioning CQL, when Inferno never returned Value A and Value B' do
+      create_nq_request(*steady_state_link_ids)
+
+      result = run(log_errors_test)
+
+      expect(result.result).to eq('skip')
+      expect(result.result_message).to eq(
+        'No $log-questionnaire-errors request was made, and no $next-question response returned Value A ' \
+        'and Value B, so the client had no error to report.'
+      )
+    end
+
+    it 'fails when Inferno returned Value A and Value B and the client reported nothing' do
+      create_nq_request(*steady_state_link_ids)
+      create_nq_request(*steady_state_link_ids, *loop_link_ids)
+
+      result = run(log_errors_test)
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include('Inferno returned Value A and Value B')
+      expect(result.result_message).to_not include('CQL')
     end
   end
 

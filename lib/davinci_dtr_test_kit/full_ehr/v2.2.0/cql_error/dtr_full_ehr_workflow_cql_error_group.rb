@@ -36,6 +36,7 @@ module DaVinciDTRTestKit
     config(
       options: {
         dtr_workflow_tag: 'cql_error',
+        cql_error_item_link_id: DTRFullEHRV220NextQuestionStoppedAfterCQLErrorTest::CQL_ERROR_ITEM_LINK_ID,
         qp_response_template_fixture: File.join('cql_error', 'parameters_questionnaire_cql_error.json'),
         nq_questionnaire_template_fixture: File.join('cql_error', 'cql_error_next_question_template.json'),
         interaction_attestation: {
