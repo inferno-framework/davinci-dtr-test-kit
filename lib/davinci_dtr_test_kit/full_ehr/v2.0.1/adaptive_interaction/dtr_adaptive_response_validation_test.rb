@@ -39,7 +39,7 @@ module DaVinciDTRTestKit
       requests.each_with_index do |r, index|
         unless url_path_matches?(r.url, next_url)
           add_message('warning',
-                      "Request #{index} made to wrong URL: #{r.url}. Should instead be to #{next_url}")
+                      "Request #{index + 1} made to wrong URL: #{r.url}. The path must match #{next_url}.")
         end
 
         assert_valid_json(r.request_body)
@@ -73,7 +73,7 @@ module DaVinciDTRTestKit
         required_link_ids = extract_required_link_ids(questionnaire.item)
         check_answer_presence(qr.item, required_link_ids, index)
       rescue Inferno::Exceptions::AssertionException => e
-        prefix = e.message.include?('Workflow not') ? '' : "Request #{index}: "
+        prefix = e.message.include?('Workflow not') ? '' : "Request #{index + 1}: "
         add_message('error', "#{prefix}#{e.message}")
         next
       end

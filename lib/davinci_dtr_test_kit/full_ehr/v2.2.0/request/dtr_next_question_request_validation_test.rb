@@ -210,16 +210,16 @@ module DaVinciDTRTestKit
       requests = load_tagged_requests(*target_tags)
       skip_if requests.blank?, 'A $next-question request must be made prior to running this test'
 
-      requests.each_with_index do |qp_request, request_index|
-        unless url_path_matches?(qp_request.url, next_url)
+      requests.each_with_index do |nq_request, request_index|
+        unless url_path_matches?(nq_request.url, next_url)
           add_request_message(
             'error',
-            "Request made to wrong URL: #{qp_request.url}. Should instead be to #{next_url}.",
+            "Request made to wrong URL: #{nq_request.url}. The path must match #{next_url}.",
             request_index
           )
         end
 
-        input_resource = parse_fhir_request_entity(qp_request.request_body, 'Request', request_index)
+        input_resource = parse_fhir_request_entity(nq_request.request_body, 'Request', request_index)
         unless input_resource.present?
           add_request_message(
             'error',

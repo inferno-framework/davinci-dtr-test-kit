@@ -24,7 +24,7 @@ module DaVinciDTRTestKit
 
     run do
       assert url_path_matches?(request.url, questionnaire_response_url),
-             "Request made to wrong URL: #{request.url}. Should instead be to #{questionnaire_response_url}"
+             "Request made to wrong URL: #{request.url}. The path must match #{questionnaire_response_url}."
 
       verify_basic_conformance(request.request_body, profile_url)
     end

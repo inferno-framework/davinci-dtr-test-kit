@@ -46,7 +46,7 @@ module DaVinciDTRTestKit
       requests.each_with_index do |r, index|
         unless url_path_matches?(r.url, next_url)
           add_message('warning',
-                      "Request #{index} made to wrong URL: #{r.url}. Should instead be to #{next_url}")
+                      "Request #{index + 1} made to wrong URL: #{r.url}. The path must match #{next_url}.")
         end
         assert_valid_json(r.request_body)
         input_params = FHIR.from_contents(r.request_body)
@@ -65,7 +65,7 @@ module DaVinciDTRTestKit
           assert_resource_type(:questionnaire_response, resource: questionnaire_response)
         end
       rescue Inferno::Exceptions::AssertionException => e
-        add_message('error', "Request #{index}: #{e.message}")
+        add_message('error', "Request #{index + 1}: #{e.message}")
         next
       end
     end

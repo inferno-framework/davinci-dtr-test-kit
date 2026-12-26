@@ -70,7 +70,7 @@ module DaVinciDTRTestKit
         unless url_path_matches?(log_request.url, log_questionnaire_errors_url)
           add_request_message(
             'error',
-            "Request made to wrong URL: #{log_request.url}. Should instead be to #{log_questionnaire_errors_url}.",
+            "Request made to wrong URL: #{log_request.url}. The path must match #{log_questionnaire_errors_url}.",
             request_index
           )
         end
