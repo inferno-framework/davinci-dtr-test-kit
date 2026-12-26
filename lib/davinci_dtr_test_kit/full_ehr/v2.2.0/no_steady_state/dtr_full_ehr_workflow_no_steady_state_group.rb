@@ -33,8 +33,8 @@ module DaVinciDTRTestKit
       ([spec-67](https://hl7.org/fhir/us/davinci-dtr/2.2.0/en/specification.html#ci-c-spec-67)).
 
       Inferno checks that the `$questionnaire-package` and `$next-question` exchanges are conformant, that the
-      client made exactly two `$next-question` requests (the initial request and one with the steady state of
-      the first set of questions), and that the client reported the error with a conformant
+      client made exactly two successful `$next-question` requests (the initial request and one with the steady
+      state of the first set of questions), and that the client reported the error with a conformant
       `$log-questionnaire-errors` request. The tester attests that the user was informed and stopped, and
       separately that no PHI was logged. The Questionnaire is not counted toward Must Support coverage
       because it is never completed.
