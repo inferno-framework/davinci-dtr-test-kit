@@ -1,4 +1,3 @@
-require_relative '../../../urls'
 require_relative '../../../tags'
 require_relative '../../../cross_suite/v2.2.0/multi_request_message_helper'
 require_relative '../../short_circuit_interaction_verification'
@@ -6,7 +5,6 @@ require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 
 module DaVinciDTRTestKit
   class DTRFullEHRV220NextQuestionResponseValidationTest < Inferno::Test
-    include URLs
     include MultiRequestMessageHelper
     include ShortCircuitInteractionVerification
     include QuestionnaireHelper
@@ -44,14 +42,6 @@ module DaVinciDTRTestKit
       skip_if requests.blank?, 'A Next Question request must be made prior to running this test'
 
       requests.each_with_index do |nq_request, request_index|
-        unless nq_request.url == next_url
-          add_request_message(
-            'error',
-            "Request made to wrong URL: #{nq_request.url}. Should instead be to #{next_url}.",
-            request_index
-          )
-        end
-
         response_body = parse_fhir_request_entity(nq_request.response_body, 'Response', request_index)
         unless response_body.present?
           add_request_message(

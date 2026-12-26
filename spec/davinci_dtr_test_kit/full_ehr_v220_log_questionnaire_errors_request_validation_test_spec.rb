@@ -153,6 +153,62 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220LogQuestionnaireErrorsRequestVal
     expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
   end
 
+  describe 'checking the request URL' do
+    let(:log_errors_path) { URI(log_errors_url).path }
+    let(:valid_body) { params_json(questionnaire_param, outcome_param) }
+
+    before { stub_valid_resource }
+
+    it 'passes without a wrong URL message when the request was made to the $log-questionnaire-errors endpoint' do
+      create_log_errors_request(valid_body)
+
+      result = run(described_class)
+
+      expect(result.result).to eq('pass'), result.result_message
+      expect(messages_for(result)).to_not include(a_string_matching(/Request made to wrong URL/))
+    end
+
+    it 'passes when the request differs from the endpoint only in host, port, or query string' do
+      create_log_errors_request(valid_body, url: "https://127.0.0.1:9999#{log_errors_path}?session_path=abc")
+
+      result = run(described_class)
+
+      expect(result.result).to eq('pass'), result.result_message
+    end
+
+    it 'fails when the request was made to the $log-questionnaire-errors endpoint of a different suite' do
+      other_suite_url = log_errors_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr/')
+      create_log_errors_request(valid_body, url: other_suite_url)
+
+      result = run(described_class)
+
+      expect(result.result).to eq('fail')
+      expect(messages_for(result)).to include(
+        "(Request 1) Request made to wrong URL: #{other_suite_url}. The path must match #{log_errors_url}."
+      )
+    end
+
+    it 'fails when the request was made to a different endpoint of this suite' do
+      create_log_errors_request(valid_body, url: qp_url)
+
+      result = run(described_class)
+
+      expect(result.result).to eq('fail')
+      expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
+    end
+
+    it 'reports the wrong URL only for the request that was misdirected' do
+      create_log_errors_request(valid_body)
+      create_log_errors_request(valid_body, url: '/some/other/url')
+
+      result = run(described_class)
+
+      expect(result.result).to eq('fail')
+      wrong_url_messages = messages_for(result).grep(/Request made to wrong URL/)
+      expect(wrong_url_messages).to contain_exactly(a_string_starting_with('(Request 2)'))
+    end
+  end
+
   it 'fails when the request body is not valid JSON' do
     create_log_errors_request('not json')
 

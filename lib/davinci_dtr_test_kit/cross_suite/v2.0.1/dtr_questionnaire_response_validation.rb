@@ -43,7 +43,7 @@ module DaVinciDTRTestKit
       missing_origin_sources = ['auto', 'manual', 'override'] - extract_origin_sources(questionnaire_response.item)
       return if missing_origin_sources.empty?
 
-      prefix = index ? "Request #{index}: " : ''
+      prefix = index ? "Request #{index + 1}: " : ''
       add_message(
         'error',
         "#{prefix}All origin sources (auto, manual, override) must be present in the QuestionnaireResponse. " \
@@ -71,7 +71,7 @@ module DaVinciDTRTestKit
 
     # This only checks answers in the questionnaire response, meaning it does not catch missing answers
     def check_origin_sources(questionnaire_items, response_items, expected_overrides: [], index: nil)
-      prefix = index ? "Request #{index}: " : ''
+      prefix = index ? "Request #{index + 1}: " : ''
       response_items&.each do |response_item|
         check_origin_sources(questionnaire_items, response_item.item, expected_overrides:, index:)
         next unless response_item.answer&.any?
@@ -94,7 +94,7 @@ module DaVinciDTRTestKit
     end
 
     def check_origin_source(origin_source, link_id, is_cql_expression, override: false, index: nil) # rubocop:disable  Metrics/CyclomaticComplexity
-      prefix = index ? "Request #{index}: " : ''
+      prefix = index ? "Request #{index + 1}: " : ''
       if override
         origin_source_error(link_id, ['override'], origin_source, prefix) unless origin_source == 'override'
       elsif is_cql_expression && !['auto', 'override'].include?(origin_source)
@@ -116,7 +116,7 @@ module DaVinciDTRTestKit
     # Ensures that all required questions have been answered.
     # If required_link_ids not provided, all questions are treated as optional.
     def check_answer_presence(response_items, required_link_ids = [], index = nil)
-      prefix = index ? "Request #{index}: " : ''
+      prefix = index ? "Request #{index + 1}: " : ''
 
       required_link_ids.each do |link_id|
         item = find_item_by_link_id(response_items, link_id)

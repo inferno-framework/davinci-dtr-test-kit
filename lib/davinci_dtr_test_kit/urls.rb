@@ -93,5 +93,15 @@ module DaVinciDTRTestKit
     def suite_id
       self.class.suite.id
     end
+
+    # Compare only the paths so that differences in host, port, or query string
+    # (e.g., session_path) don't cause a mismatch
+    def url_path_matches?(url, expected_url)
+      return false if url.blank?
+
+      URI(url).path == URI(expected_url).path
+    rescue URI::InvalidURIError
+      false
+    end
   end
 end

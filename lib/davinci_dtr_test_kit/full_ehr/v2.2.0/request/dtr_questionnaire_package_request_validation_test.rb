@@ -35,10 +35,10 @@ module DaVinciDTRTestKit
       skip_if requests.blank?, 'A Questionnaire Package request must be made prior to running this test'
 
       requests.each_with_index do |qp_request, request_index|
-        unless qp_request.url == questionnaire_package_url
+        unless url_path_matches?(qp_request.url, questionnaire_package_url)
           add_request_message(
             'error',
-            "Request made to wrong URL: #{qp_request.url}. Should instead be to #{questionnaire_package_url}.",
+            "Request made to wrong URL: #{qp_request.url}. The path must match #{questionnaire_package_url}.",
             request_index
           )
         end

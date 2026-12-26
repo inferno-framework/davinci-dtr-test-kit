@@ -74,5 +74,47 @@ RSpec.describe DaVinciDTRTestKit::DTRRespiratoryQuestionnairePackageGroup, :requ
       result = run(runnable)
       expect(result.result).to eq('fail')
     end
+
+    describe 'checking the request URL' do
+      before do
+        allow_any_instance_of(DaVinciDTRTestKit::URLs).to(
+          receive(:questionnaire_package_url).and_return(questionnaire_package_url)
+        )
+        allow_any_instance_of(runnable).to receive(:assert_valid_resource).and_return(true)
+      end
+
+      def create_qp_request(url)
+        result = repo_create(:result, test_session_id: test_session.id)
+        repo_create(:request, result_id: result.id, name: 'questionnaire_package', url:,
+                              request_body:, test_session_id: test_session.id,
+                              tags: [DaVinciDTRTestKit::QUESTIONNAIRE_PACKAGE_TAG])
+      end
+
+      it 'passes when the request differs from the endpoint only in host, port, or query string' do
+        create_qp_request("https://127.0.0.1:9999#{questionnaire_package_url}?session_path=abc")
+
+        result = run(runnable)
+        expect(result.result).to eq('pass'), result.result_message
+      end
+
+      it 'fails when the request was made to the $questionnaire-package endpoint of a different suite' do
+        other_suite_url = questionnaire_package_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr/')
+        create_qp_request(other_suite_url)
+
+        result = run(runnable)
+        expect(result.result).to eq('fail')
+        expect(result.result_message).to eq(
+          "Request made to wrong URL: #{other_suite_url}. The path must match #{questionnaire_package_url}."
+        )
+      end
+
+      it 'fails when the request was made to a different endpoint of this suite' do
+        create_qp_request(questionnaire_package_url.sub('$questionnaire-package', '$next-question'))
+
+        result = run(runnable)
+        expect(result.result).to eq('fail')
+        expect(result.result_message).to include('Request made to wrong URL')
+      end
+    end
   end
 end

@@ -13,9 +13,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRAdaptiveInitialRetrievalGroup, :requ
   end
   let(:next_tag) { "initial#{DaVinciDTRTestKit::CLIENT_NEXT_TAG}" }
 
-  def build_next_request(request_body)
+  def wrong_url_warnings(runnable)
+    results_repo
+      .current_results_for_test_session_and_runnables(test_session.id, [runnable])
+      .first.messages.select { |message| message.type == 'warning' }
+      .map(&:message).grep(/made to wrong URL/)
+  end
+
+  def build_next_request(request_body, url: next_url)
     result = repo_create(:result, test_session_id: test_session.id)
-    repo_create(:request, result_id: result.id, url: next_url, request_body:,
+    repo_create(:request, result_id: result.id, url:, request_body:,
                           test_session_id: test_session.id, tags: [next_tag])
   end
 
@@ -119,6 +126,32 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRAdaptiveInitialRetrievalGroup, :requ
       expect(result_messages_string).to include('must contain one `parameter:questionnaire-response` slice')
     end
 
+    it 'does not warn about the URL when the request differs from the endpoint only in host, port, or query string' do
+      build_next_request(next_question_request_body, url: "https://127.0.0.1:9999#{next_url}?session_path=abc")
+
+      result = run(runnable)
+      expect(result.result).to eq('pass'), result.result_message
+      expect(wrong_url_warnings(runnable)).to be_empty
+    end
+
+    it 'warns about the URL when the request was made to the $next-question endpoint of a different suite' do
+      other_suite_url = next_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr_v220/')
+      build_next_request(next_question_request_body, url: other_suite_url)
+
+      run(runnable)
+      expect(wrong_url_warnings(runnable)).to contain_exactly(
+        "Request 1 made to wrong URL: #{other_suite_url}. The path must match #{next_url}."
+      )
+    end
+
+    it 'passes, with only a warning, when the request was made to the wrong URL' do
+      build_next_request(next_question_request_body, url: '/some/other/url')
+
+      result = run(runnable)
+      expect(result.result).to eq('pass'), result.result_message
+      expect(wrong_url_warnings(runnable)).to contain_exactly(a_string_starting_with('Request 1 made to wrong URL'))
+    end
+
     it 'fails if the resource for the questionnaire-response param is not QuestionnaireResponse' do
       param = FHIR::Parameters::Parameter.new(name: 'questionnaire-response', resource: FHIR::Patient.new)
       build_next_request(FHIR::Parameters.new(parameter: [param]).to_json)
@@ -196,7 +229,27 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRAdaptiveInitialRetrievalGroup, :requ
       result_messages_string = results_repo
         .current_results_for_test_session_and_runnables(test_session.id, [runnable])
         .first.messages.map(&:message).join
-      expect(result_messages_string).to match(/Required `origin.source` extension not present on answer/)
+      expect(result_messages_string).to match(/Request 1: Required `origin.source` extension not present on answer/)
+    end
+
+    it 'does not warn about the URL when the request differs from the endpoint only in host, port, or query string' do
+      build_next_request(next_question_request_body, url: "https://127.0.0.1:9999#{next_url}?session_path=abc")
+
+      # The initial request's QuestionnaireResponse is not complete, so the test fails on its content,
+      # which shows it got past the URL check that comes first
+      result = run(runnable)
+      expect(result.result_message).to include('QuestionnaireResponse is not correct')
+      expect(wrong_url_warnings(runnable)).to be_empty
+    end
+
+    it 'warns about the URL when the request was made to the $next-question endpoint of a different suite' do
+      other_suite_url = next_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr_v220/')
+      build_next_request(next_question_request_body, url: other_suite_url)
+
+      run(runnable)
+      expect(wrong_url_warnings(runnable)).to contain_exactly(
+        "Request 1 made to wrong URL: #{other_suite_url}. The path must match #{next_url}."
+      )
     end
 
     it 'fails if a required answer is missing from the questionnaire response' do
@@ -209,7 +262,7 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRAdaptiveInitialRetrievalGroup, :requ
       result_messages_string = results_repo
         .current_results_for_test_session_and_runnables(test_session.id, [runnable])
         .first.messages.map(&:message).join
-      expect(result_messages_string).to include('No answer for item')
+      expect(result_messages_string).to include('Request 1: No answer for item')
     end
   end
 end

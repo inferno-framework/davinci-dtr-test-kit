@@ -3,7 +3,7 @@ require 'davinci_dtr_test_kit/full_ehr/v2.2.0/response/dtr_next_question_respons
 RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionResponseValidationTest do # rubocop:disable RSpec/SpecFilePathFormat
   let(:suite_id) { 'dtr_full_ehr_v220' }
   let(:result) { repo_create(:result, test_session_id: test_session.id) }
-  let(:next_question_url) { described_class.new.next_url }
+  let(:next_question_url) { "#{Inferno::Application['base_url']}/custom/#{suite_id}/fhir/Questionnaire/$next-question" }
 
   # Results returned directly by `run` never carry their `messages` (a repository quirk:
   # Results::create strips :messages from the params before building the in-memory entity,
@@ -50,14 +50,37 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220NextQuestionResponseValidationTe
     expect(result.result_message).to include('A Next Question request must be made')
   end
 
-  it 'fails and reports the wrong URL when the request was not made to the $next-question endpoint' do
-    stub_valid_resource
-    create_nq_request(bare_qr_json, url: '/some/other/url')
+  describe 'the request URL, which is checked by the request validation test instead' do
+    before { stub_valid_resource }
 
-    result = run(described_class)
+    it 'is not checked when the request was made to an unrelated URL' do
+      create_nq_request(bare_qr_json, url: '/some/other/url')
 
-    expect(result.result).to eq('fail')
-    expect(messages_for(result)).to include(a_string_matching(/Request made to wrong URL/))
+      result = run(described_class)
+
+      expect(result.result).to eq('pass'), result.result_message
+      expect(messages_for(result)).to_not include(a_string_matching(/Request made to wrong URL/))
+    end
+
+    it 'is not checked when the request was made to the $next-question endpoint of a different suite' do
+      create_nq_request(bare_qr_json, url: next_question_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr/'))
+
+      result = run(described_class)
+
+      expect(result.result).to eq('pass'), result.result_message
+      expect(messages_for(result)).to_not include(a_string_matching(/Request made to wrong URL/))
+    end
+
+    it 'does not affect validation of other responses' do
+      create_nq_request(bare_qr_json, url: '/some/other/url')
+      create_nq_request('not json')
+
+      result = run(described_class)
+
+      expect(result.result).to eq('fail')
+      expect(messages_for(result)).to all(start_with('(Request 2)'))
+      expect(result.result_message).to match(/\ARequest 2: /)
+    end
   end
 
   it 'fails and does not attempt validation when the response is not valid JSON' do

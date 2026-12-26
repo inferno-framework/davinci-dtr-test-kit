@@ -62,4 +62,52 @@ RSpec.describe DaVinciDTRTestKit::DTRRespiratoryQuestionnaireResponseGroup, :req
       expect(result.result).to eq('fail')
     end
   end
+
+  describe 'Behavior of questionnaire response basic conformance test' do
+    let(:runnable) do
+      group.tests.find do |test|
+        test.id.to_s.end_with? 'dtr_qr_basic_conformance'
+      end
+    end
+    let(:request_body) do
+      File.read(File.join(__dir__, '..', 'fixtures', 'questionnaire_response_conformant.json'))
+    end
+
+    before do
+      allow_any_instance_of(DaVinciDTRTestKit::URLs).to(
+        receive(:questionnaire_response_url).and_return(questionnaire_response_url)
+      )
+      allow_any_instance_of(runnable).to receive(:assert_valid_resource).and_return(true)
+    end
+
+    def create_qr_request(url)
+      repo_create(:request, name: 'questionnaire_response_save', url:, request_body:,
+                            test_session_id: test_session.id)
+    end
+
+    it 'passes when the request was made to the QuestionnaireResponse endpoint' do
+      create_qr_request(questionnaire_response_url)
+
+      result = run(runnable)
+      expect(result.result).to eq('pass'), result.result_message
+    end
+
+    it 'passes when the request differs from the endpoint only in host, port, or query string' do
+      create_qr_request("https://127.0.0.1:9999#{questionnaire_response_url}?session_path=abc")
+
+      result = run(runnable)
+      expect(result.result).to eq('pass'), result.result_message
+    end
+
+    it 'fails when the request was made to the QuestionnaireResponse endpoint of a different suite' do
+      other_suite_url = questionnaire_response_url.sub("/custom/#{suite_id}/", '/custom/dtr_full_ehr/')
+      create_qr_request(other_suite_url)
+
+      result = run(runnable)
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to eq(
+        "Request made to wrong URL: #{other_suite_url}. The path must match #{questionnaire_response_url}."
+      )
+    end
+  end
 end
