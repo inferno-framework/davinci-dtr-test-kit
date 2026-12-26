@@ -1,16 +1,14 @@
-require_relative '../dtr_full_ehr_abstract_adaptive_group'
+require_relative '../dtr_full_ehr_abstract_error_scenario_group'
 require_relative 'dtr_next_question_stopped_after_cql_error_test'
-require_relative 'log_questionnaire_errors_no_phi_attestation_test'
-require_relative '../request/dtr_log_questionnaire_errors_request_validation_test'
 
 module DaVinciDTRTestKit
   # Scenario for ID-194: Inferno returns a two-stage adaptive Questionnaire. The first
   # $next-question response asks for one manually entered answer; the second adds a required item
   # whose non-pre-population logic is malformed CQL. The client is expected to stop asking for
-  # questions, log the error, and stop the user. The form is never completed, so the standard
-  # adaptive group is used without its rendering attestation and completion check, and the group
-  # is excluded from Must Support coverage.
-  class DTRFullEHRV220WorkflowCQLError < DTRFullEHRV220AbstractAdaptive
+  # questions, log the error, and stop the user. The shared error scenario setup (no rendering
+  # attestation or completion check, no Must Support coverage, and the $log-questionnaire-errors
+  # group) comes from DTRFullEHRV220AbstractErrorScenario.
+  class DTRFullEHRV220WorkflowCQLError < DTRFullEHRV220AbstractErrorScenario
     title 'CQL Error Handling'
     id :dtr_full_ehr_v220_workflow_cql_error
     description <<~DESCRIPTION
@@ -37,9 +35,7 @@ module DaVinciDTRTestKit
 
     config(
       options: {
-        qp_single_use: true,
         dtr_workflow_tag: 'cql_error',
-        dtr_exclude_from_questionnaire_must_support: true,
         cql_error_item_link_id: DTRFullEHRV220NextQuestionStoppedAfterCQLErrorTest::CQL_ERROR_ITEM_LINK_ID,
         qp_response_template_fixture: File.join('cql_error', 'parameters_questionnaire_cql_error.json'),
         nq_questionnaire_template_fixture: File.join('cql_error', 'cql_error_next_question_template.json'),
@@ -59,10 +55,6 @@ module DaVinciDTRTestKit
 
     interaction_group, _package_group, next_question_group = groups
 
-    # The form is never completed, so the rendering attestation and the completion check of the
-    # standard adaptive group don't apply.
-    interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
-    interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
       id :dtr_full_ehr_v220_cql_error_interaction_wait
       title 'Retrieve the Questionnaire and stop at the CQL error'
@@ -77,12 +69,5 @@ module DaVinciDTRTestKit
     end
 
     next_question_group.test from: :dtr_full_ehr_v220_nq_stopped_after_cql_error
-
-    group do
-      title '$log-questionnaire-errors'
-
-      test from: :dtr_full_ehr_v220_log_errors_request_validation
-      test from: :dtr_full_ehr_v220_log_errors_no_phi_attestation
-    end
   end
 end

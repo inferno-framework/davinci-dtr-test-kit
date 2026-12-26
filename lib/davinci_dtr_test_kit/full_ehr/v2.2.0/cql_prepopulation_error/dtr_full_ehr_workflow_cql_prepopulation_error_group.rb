@@ -1,10 +1,8 @@
-require_relative '../dtr_full_ehr_abstract_adaptive_group'
+require_relative '../dtr_full_ehr_abstract_error_scenario_group'
 require_relative 'cql_prepopulation_error_manual_answer_test'
-require_relative '../cql_error/log_questionnaire_errors_no_phi_attestation_test'
-require_relative '../request/dtr_log_questionnaire_errors_request_validation_test'
 
 module DaVinciDTRTestKit
-  class DTRFullEHRV220WorkflowCQLPrepopulationError < DTRFullEHRV220AbstractAdaptive
+  class DTRFullEHRV220WorkflowCQLPrepopulationError < DTRFullEHRV220AbstractErrorScenario
     title 'CQL Pre-population Error Handling'
     id :dtr_full_ehr_v220_workflow_cql_prepopulation_error
     description <<~DESCRIPTION
@@ -30,9 +28,7 @@ module DaVinciDTRTestKit
 
     config(
       options: {
-        qp_single_use: true,
         dtr_workflow_tag: 'cql_prepopulation_error',
-        dtr_exclude_from_questionnaire_must_support: true,
         cql_error_item_link_id: DTRFullEHRV220CQLPrepopulationErrorManualAnswerTest::PREPOPULATION_ERROR_LINK_ID,
         qp_response_template_fixture: File.join('cql_prepopulation_error',
                                                 'parameters_questionnaire_cql_prepopulation_error.json'),
@@ -55,8 +51,6 @@ module DaVinciDTRTestKit
 
     interaction_group, _package_group, _next_question_group = groups
 
-    interaction_group.remove :dtr_full_ehr_v220_ui_display_and_interaction
-    interaction_group.remove :dtr_full_ehr_v220_adaptive_questionnaires_completed
     interaction_group.replace :dtr_full_ehr_v220_interaction_wait, :dtr_full_ehr_v220_interaction_wait do
       id :dtr_full_ehr_v220_cql_prepopulation_error_interaction_wait
       title 'Complete the Questionnaire after pre-population fails'
@@ -70,12 +64,5 @@ module DaVinciDTRTestKit
       verifies_requirements 'hl7.fhir.us.davinci-dtr_2.2.0@spec-79'
     end
     interaction_group.test from: :dtr_full_ehr_v220_cql_prepopulation_error_manual_answer
-
-    group do
-      title '$log-questionnaire-errors'
-
-      test from: :dtr_full_ehr_v220_log_errors_request_validation
-      test from: :dtr_full_ehr_v220_log_errors_no_phi_attestation
-    end
   end
 end

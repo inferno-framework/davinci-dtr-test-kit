@@ -1,0 +1,139 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "NoSteadyStateAdaptive",
+  "text": {
+    "status": "generated",
+    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">A two-stage adaptive questionnaire for demonstrating that a client iterates item enabling and calculation until a steady state is reached, and that it recognizes when calculations can never reach a steady state, reports the error with $log-questionnaire-errors, and prohibits completion of the form.</div>"
+  },
+  "extension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+      "valueUrl": "urn:inferno:dtr:simulated-payer-fhir-base"
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {
+        "system": "http://hl7.org/fhir/version-algorithm",
+        "code": "semver"
+      }
+    }
+  ],
+  "url": "urn:inferno:dtr-test-kit:no-steady-state-adaptive",
+  "version": "1.0.0",
+  "name": "InfernoNoSteadyStateAdaptiveQuestionnaire",
+  "title": "Inferno No Steady State Questionnaire (Adaptive)",
+  "status": "draft",
+  "subjectType": [
+    "Patient"
+  ],
+  "date": "2026-12-08",
+  "publisher": "Inferno",
+  "item": [
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "0 until Middle Value has a value, then 1.",
+            "language": "text/fhirpath",
+            "expression": "iif(%resource.repeat(item).where(linkId = 'steady-state-middle').answer.value.exists(), 1, 0)"
+          }
+        }
+      ],
+      "linkId": "steady-state-start",
+      "text": "Starting Value (0, or 1 once Middle Value has a value)",
+      "type": "integer",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Starting Value, plus 1 once Final Value has a value.",
+            "language": "text/fhirpath",
+            "expression": "%resource.repeat(item).where(linkId = 'steady-state-start').answer.value.first() + iif(%resource.repeat(item).where(linkId = 'steady-state-final').answer.value.exists(), 1, 0)"
+          }
+        }
+      ],
+      "linkId": "steady-state-middle",
+      "text": "Middle Value (Starting Value, plus 1 once Final Value has a value)",
+      "type": "integer",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Starting Value + Middle Value.",
+            "language": "text/fhirpath",
+            "expression": "%resource.repeat(item).where(linkId = 'steady-state-start').answer.value.first() + %resource.repeat(item).where(linkId = 'steady-state-middle').answer.value.first()"
+          }
+        }
+      ],
+      "linkId": "steady-state-final",
+      "text": "Final Value (Starting Value + Middle Value, enabled once Starting Value is 1)",
+      "type": "integer",
+      "enableWhen": [
+        {
+          "question": "steady-state-start",
+          "operator": "=",
+          "answerInteger": 1
+        }
+      ],
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+          "valueExpression": {
+            "language": "text/fhirpath",
+            "expression": "item.where(linkId = 'steady-state-final').answer.value = 3"
+          }
+        },
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Value B + 1, or 1 while Value B has no value. Value B is calculated from this item, so each calculation makes both values larger and they never settle.",
+            "language": "text/fhirpath",
+            "expression": "iif(%resource.repeat(item).where(linkId = 'no-steady-state-b').answer.value.exists(), %resource.repeat(item).where(linkId = 'no-steady-state-b').answer.value.first(), 0) + 1"
+          }
+        }
+      ],
+      "linkId": "no-steady-state-a",
+      "text": "Value A (Value B + 1)",
+      "type": "integer",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "extension": [
+        {
+          "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+          "valueExpression": {
+            "language": "text/fhirpath",
+            "expression": "item.where(linkId = 'steady-state-final').answer.value = 3"
+          }
+        },
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": {
+            "description": "Value A + 1, or 1 while Value A has no value. Value A is calculated from this item, so each calculation makes both values larger and they never settle.",
+            "language": "text/fhirpath",
+            "expression": "iif(%resource.repeat(item).where(linkId = 'no-steady-state-a').answer.value.exists(), %resource.repeat(item).where(linkId = 'no-steady-state-a').answer.value.first(), 0) + 1"
+          }
+        }
+      ],
+      "linkId": "no-steady-state-b",
+      "text": "Value B (Value A + 1)",
+      "type": "integer",
+      "required": true,
+      "readOnly": true
+    }
+  ]
+}

@@ -108,8 +108,9 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220WorkflowCQLError do # rubocop:di
   end
 
   describe 'group wiring' do
-    it 'extends the standard adaptive group' do
-      expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive)
+    it 'extends the error scenario group, which builds on the standard adaptive group' do
+      expect(described_class.superclass).to eq(DaVinciDTRTestKit::DTRFullEHRV220AbstractErrorScenario)
+      expect(described_class).to be < DaVinciDTRTestKit::DTRFullEHRV220AbstractAdaptive
       expect(described_class.groups.map(&:title))
         .to eq(['Interaction', '$questionnaire-package', '$next-question', '$log-questionnaire-errors'])
     end
