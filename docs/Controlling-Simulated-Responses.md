@@ -52,8 +52,9 @@ Each Questionnaire (`url` and `version`) can appear in only one 'packagebundle',
 only once as an entry in that bundle. Inferno uses the `url` and `version` to find the
 original Questionnaire for each `$next-question` request, so it checks for repeats before
 the interaction starts. This applies even when inclusion criteria mean that the copies
-would never be returned together. A QuestionnaireResponse can still contain a copy of a
-Questionnaire from its own bundle, as adaptive forms do.
+would never be returned together. One QuestionnaireResponse in the bundle can still contain
+a copy of the Questionnaire, as adaptive forms do. The check runs before [tokens](#dynamic-tokens)
+are replaced, so it can't detect repeats when a `url` or `version` contains a token.
 
 Alternatively, the template can be a FHIR OperationOutcome if an error response
 is appropriate. [Tokens](#dynamic-tokens) are not instantiated within

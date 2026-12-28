@@ -132,10 +132,16 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       }
     end
 
-    def run_with_package_bundles(*bundles)
+    def run_with_package_bundles(*bundles, inclusion_criteria: [])
       parameters = bundles.map do |resources|
         entries = resources.map { |resource| { resource: } }
         { name: 'packagebundle', resource: { resourceType: 'Bundle', type: 'collection', entry: entries } }
+      end
+      inclusion_criteria.each_with_index do |expression, index|
+        parameters[index][:extension] = [{
+          url: DaVinciDTRTestKit::InfernoControlExtensions::INCLUSION_CRITERIA_URL,
+          valueExpression: { language: 'text/fhirpath', expression: }
+        }]
       end
       qp_template = { resourceType: 'Parameters', parameter: parameters }.to_json
 
@@ -167,6 +173,29 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
 
       expect(result.result).to eq('fail')
       expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when inclusion criteria keep the copies from being returned together' do
+      result = run_with_package_bundles(
+        [form], [form],
+        inclusion_criteria: ["parameter.where(name = 'order').exists()", "parameter.where(name = 'order').empty()"]
+      )
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when two QuestionnaireResponses in one bundle contain the same Questionnaire' do
+      result = run_with_package_bundles([form, response_containing_form, response_containing_form])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'does not treat Questionnaires without a url as copies of each other' do
+      form_without_url = form.except(:url)
+
+      expect(run_with_package_bundles([form_without_url], [form_without_url]).result).to eq('wait')
     end
 
     it 'allows a QuestionnaireResponse to contain a Questionnaire from its own bundle' do

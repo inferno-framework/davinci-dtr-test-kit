@@ -282,28 +282,37 @@ module DaVinciDTRTestKit
       end
     end
 
-    def validate_package_questionnaires_unique
+    def validate_package_questionnaires_unique # rubocop:disable Metrics/CyclomaticComplexity
       input_name = config.options[:qp_response_template_input]
       return if input_name.blank?
 
       parameters = FHIR.from_contents(send(input_name))
       expand_template_placeholders(parameters)
 
-      canonicals = []
+      earlier_bundle_canonicals = []
+      repeated_canonicals = []
       package_bundles(parameters).each do |bundle|
-        entry_questionnaires = bundle.entry.map(&:resource).grep(FHIR::Questionnaire)
-        all_questionnaires = package_questionnaires(bundle)
-        entry_canonicals = entry_questionnaires.map { |questionnaire| questionnaire_canonical_url(questionnaire) }
-        all_canonicals = all_questionnaires.map { |questionnaire| questionnaire_canonical_url(questionnaire) }
+        resources = bundle.entry.map(&:resource)
+        questionnaires = resources.grep(FHIR::Questionnaire)
+        questionnaire_responses = resources.grep(FHIR::QuestionnaireResponse)
+        contained_questionnaires = questionnaire_responses.flat_map(&:contained).grep(FHIR::Questionnaire)
 
-        contained_only_canonicals = all_canonicals.uniq - entry_canonicals
-        canonicals.concat(entry_canonicals, contained_only_canonicals)
+        entry_canonicals = questionnaires.select(&:url).map { |entry| questionnaire_canonical_url(entry) }
+        contained_canonicals = contained_questionnaires.select(&:url).map { |copy| questionnaire_canonical_url(copy) }
+        bundle_canonicals = (entry_canonicals + contained_canonicals).uniq
+
+        bundle_canonicals.each do |canonical|
+          repeated = earlier_bundle_canonicals.include?(canonical) ||
+                     entry_canonicals.count(canonical) > 1 ||
+                     contained_canonicals.count(canonical) > 1
+          repeated_canonicals << canonical if repeated
+        end
+        earlier_bundle_canonicals.concat(bundle_canonicals)
       end
 
-      repeated_canonicals = canonicals.compact.tally.select { |_canonical, count| count > 1 }.keys
       assert repeated_canonicals.empty?,
              "Input '#{input_title(input_name)}' contains more than one copy of the following Questionnaire(s): " \
-             "#{repeated_canonicals.join(', ')}. Include each Questionnaire (url and version) only once."
+             "#{repeated_canonicals.uniq.join(', ')}. Include each Questionnaire (url and version) only once."
     end
 
     def next_question_templates
