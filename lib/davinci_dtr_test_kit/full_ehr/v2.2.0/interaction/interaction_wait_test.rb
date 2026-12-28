@@ -1,5 +1,6 @@
 require_relative '../../descriptions'
 require_relative '../../../urls'
+require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 require_relative '../next_question_template_questionnaires'
 require_relative '../package_questionnaire_templates'
 require_relative '../../fixture_loader'
@@ -8,6 +9,7 @@ require_relative '../../short_circuit_interaction_verification'
 module DaVinciDTRTestKit
   class DTRFullEHRV220InteractionWaitTest < Inferno::Test
     include URLs
+    include QuestionnaireHelper
     include NextQuestionTemplateQuestionnaires
     include PackageQuestionnaireTemplates
     include ShortCircuitInteractionVerification
@@ -212,6 +214,7 @@ module DaVinciDTRTestKit
       validate_qp_response_template_input
       validate_nq_questionnaire_template_input
       validate_package_template_placeholders
+      validate_package_questionnaires_unique
       validate_supporting_resource_bundle_input(config.options[:library_bundle_input])
       validate_supporting_resource_bundle_input(config.options[:value_set_bundle_input])
     rescue Inferno::Exceptions::AssertionException => e
@@ -277,6 +280,30 @@ module DaVinciDTRTestKit
                "Input '#{title}' builds a Questionnaire from the $next-question template #{canonical}, " \
                'but no $next-question template Questionnaire has that url.'
       end
+    end
+
+    def validate_package_questionnaires_unique
+      input_name = config.options[:qp_response_template_input]
+      return if input_name.blank?
+
+      parameters = FHIR.from_contents(send(input_name))
+      expand_template_placeholders(parameters)
+
+      canonicals = []
+      package_bundles(parameters).each do |bundle|
+        entry_questionnaires = bundle.entry.map(&:resource).grep(FHIR::Questionnaire)
+        all_questionnaires = package_questionnaires(bundle)
+        entry_canonicals = entry_questionnaires.map { |questionnaire| questionnaire_canonical_url(questionnaire) }
+        all_canonicals = all_questionnaires.map { |questionnaire| questionnaire_canonical_url(questionnaire) }
+
+        contained_only_canonicals = all_canonicals.uniq - entry_canonicals
+        canonicals.concat(entry_canonicals, contained_only_canonicals)
+      end
+
+      repeated_canonicals = canonicals.compact.tally.select { |_canonical, count| count > 1 }.keys
+      assert repeated_canonicals.empty?,
+             "Input '#{input_title(input_name)}' contains more than one copy of the following Questionnaire(s): " \
+             "#{repeated_canonicals.join(', ')}. Include each Questionnaire (url and version) only once."
     end
 
     def next_question_templates
