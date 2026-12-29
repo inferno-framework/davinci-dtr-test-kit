@@ -86,6 +86,11 @@ Additionally, if no new questions were added and all required questions have ans
 the Inferno will mark the QuestionnaireRepsonse as complete by changing the
 `status` element to 'completed'.
 
+The template Questionnaire can also hold extensions for Inferno to add to the root of the
+returned QuestionnaireResponse, such as a `coverage-information` extension with the payer's
+coverage determination. See
+[Adding Extensions to the QuestionnaireResponse](#adding-extensions-to-the-questionnaireresponse).
+
 ### `ValueSet/$expand`
 
 Inferno creates $expand responses from the provided [ValueSet Bundle](#cql-libraries-and-valuesets).
@@ -213,12 +218,75 @@ Placeholders are expanded before [tokens](#dynamic-tokens) are replaced and befo
 copied template are included. A placeholder that doesn't match any `$next-question` template
 Questionnaire is an error, reported before the interaction starts when possible.
 
+### Adding Extensions to the QuestionnaireResponse
+
+To have Inferno add an extension to the root of the QuestionnaireResponse that it returns from
+`$next-question`, such as a
+[`coverage-information`](https://hl7.org/fhir/us/davinci-crd/2.2.1/StructureDefinition-ext-coverage-information.html)
+extension with the payer's coverage determination, nest it in a `questionnaire-response-extension`
+extension on the `$next-question` template Questionnaire. The wrapper can also hold
+[`inclusion-criteria` and `request-range`](#inclusion-criteria) extensions, which control when
+Inferno adds the extensions nested in it. Unlike those on items, the wrapper's `inclusion-criteria`
+is evaluated against the QuestionnaireResponse that Inferno is about to return, after new items are
+added and its `status` is updated. So an expression such as `status = 'completed'` adds the
+extensions only to the QuestionnaireResponse that Inferno marks as complete.
+[Tokens](#dynamic-tokens) in the nested extensions are replaced using the same QuestionnaireResponse.
+Inferno doesn't add an extension that the QuestionnaireResponse already has, such as one the client
+sends back. For example:
+
+```json
+{
+  "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-questionnaire-response-extension",
+  "extension": [
+    {
+      "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+      "valueExpression": {
+        "language": "text/fhirpath",
+        "expression": "status = 'completed'"
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/us/davinci-crd/StructureDefinition/ext-coverage-information",
+      "extension": [
+        {
+          "url": "coverage",
+          "valueReference": {
+            "reference": "{{extension.where(url = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage').value.reference}}"
+          }
+        },
+        { "url": "covered", "valueCode": "covered" },
+        { "url": "date", "valueDate": "{{today()}}" },
+        { "url": "coverage-assertion-id", "valueString": "example-assertion-1" }
+      ]
+    }
+  ]
+}
+```
+
+`questionnaire-response-extension` extensions are not copied into the `$questionnaire-package`
+Questionnaires [built from the template](#building-package-questionnaires-from-next-question-templates).
+
 ### Dynamic Tokens
 
 Tokens of the form `{{<fhirpath>}}` within response templates are replaced with the results
 of the `<fhirpath>` executed against the request body. The results of the FHIRpath
 must be one or more strings and results with more than one string are converted into a
 single string separated by commas. Results that are objects and arrays will be silently discarded.
+
+A value can combine several tokens. Inferno sends each expression to its FHIRPath service in a
+URL query parameter without encoding it, so FHIRPath's `+` and `&` operators can't be used in
+tokens or inclusion criteria. Build a value from separate tokens instead of concatenating strings
+within one expression. For example, to link the order from the `$questionnaire-package`
+request to the QuestionnaireResponse in its `context` extension:
+
+```json
+{
+  "url": "http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-context",
+  "valueReference": {
+    "reference": "{{parameter.where(name = 'order').resource.first().type().name}}/{{parameter.where(name = 'order').resource.first().id}}"
+  }
+}
+```
 
 The request body differs by operation: `$questionnaire-package` tokens are evaluated
 against the request's Parameters resource, and `$next-question` tokens against the

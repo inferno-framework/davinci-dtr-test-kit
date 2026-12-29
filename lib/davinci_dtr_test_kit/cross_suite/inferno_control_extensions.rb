@@ -12,6 +12,8 @@ module DaVinciDTRTestKit
     INCLUDE_VALUE_SET_EXPANDED_URL = "#{EXTENSION_BASE_URL}/extension-include-value-set-expanded".freeze
     USE_NEXT_QUESTION_TEMPLATE_URL =
       "#{EXTENSION_BASE_URL}/extension-use-next-question-questionnaire-template".freeze
+    QUESTIONNAIRE_RESPONSE_EXTENSION_URL =
+      "#{EXTENSION_BASE_URL}/extension-questionnaire-response-extension".freeze
 
     # Earlier URLs for the same extensions, still accepted so that existing templates keep working.
     LEGACY_URLS = {
@@ -25,7 +27,8 @@ module DaVinciDTRTestKit
       INCLUDE_RESOURCE_URL,
       INCLUDE_IN_PACKAGE_URL,
       INCLUDE_VALUE_SET_EXPANDED_URL,
-      USE_NEXT_QUESTION_TEMPLATE_URL
+      USE_NEXT_QUESTION_TEMPLATE_URL,
+      QUESTIONNAIRE_RESPONSE_EXTENSION_URL
     ] + LEGACY_URLS.values).freeze
 
     def self.extension_matches?(extension, url)

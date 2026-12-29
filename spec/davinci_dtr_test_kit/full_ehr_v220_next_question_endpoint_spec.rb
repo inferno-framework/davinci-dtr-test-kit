@@ -1925,5 +1925,130 @@ RSpec.describe DaVinciDTRTestKit::MockPayer::FullEHRV220NextQuestionEndpoint, :r
           .to_not include(include_resource_url)
       end
     end
+
+    # -------------------------------------------------------------------
+    # Extensions added to the root of the returned QuestionnaireResponse
+    # -------------------------------------------------------------------
+
+    context 'when the template has questionnaire-response-extension extensions' do
+      let(:fhirpath_url) { "#{ENV.fetch('FHIRPATH_URL')}/evaluate" }
+      let(:wrapper_url) { DaVinciDTRTestKit::InfernoControlExtensions::QUESTIONNAIRE_RESPONSE_EXTENSION_URL }
+      let(:coverage_information_url) do
+        'http://hl7.org/fhir/us/davinci-crd/StructureDefinition/ext-coverage-information'
+      end
+      let(:coverage_token) { "{{extension.where(url = 'qr-coverage').value.reference}}" }
+      let(:coverage_information) do
+        { url: coverage_information_url,
+          extension: [{ url: 'coverage', valueReference: { reference: coverage_token } },
+                      { url: 'covered', valueCode: 'covered' }] }
+      end
+      let(:instantiated_coverage_information) do
+        { 'url' => coverage_information_url,
+          'extension' => [{ 'url' => 'coverage', 'valueReference' => { 'reference' => 'Coverage/cov1' } },
+                          { 'url' => 'covered', 'valueCode' => 'covered' }] }
+      end
+
+      # The template has no items, so the request's QuestionnaireResponse is complete as soon as it is
+      # posted.
+      def template_json(*wrappers)
+        { resourceType: 'Questionnaire', status: 'draft', extension: wrappers }.to_json
+      end
+
+      def wrapper(*extensions, criteria: nil)
+        expression = { language: 'text/fhirpath', expression: criteria }
+        criteria_extensions = criteria ? [{ url: inclusion_criteria_url, valueExpression: expression }] : []
+        { url: wrapper_url, extension: criteria_extensions + extensions }
+      end
+
+      # Answers the coverage token with a Coverage reference and any other expression with `criteria_result`.
+      def stub_fhirpath(criteria_result: true)
+        stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return do |request|
+          path = request.uri.query_values['path']
+          body = if path.include?('value.reference')
+                   [{ type: 'string', element: 'Coverage/cov1' }]
+                 else
+                   [{ type: 'boolean', element: criteria_result }]
+                 end
+          { status: 200, body: body.to_json, headers: { 'Content-Type' => 'application/json' } }
+        end
+      end
+
+      def respond_to_next_question(template, request_body = valid_nq_request_body)
+        run(nq_input_test, client_id:, qp_response_template: adaptive_questionnaire_package_json,
+                           nq_questionnaire_template: template)
+        post_qp_with_token
+        header('Authorization', "Bearer #{UDAPSecurityTestKit::MockUDAPServer.client_id_to_token(client_id, 5)}")
+        post(nq_server_endpoint, request_body,
+             'CONTENT_TYPE' => 'application/json', 'REQUEST_PATH' => nq_server_endpoint)
+      end
+
+      def response_extensions
+        JSON.parse(last_response.body).fetch('extension', [])
+      end
+
+      it 'adds the nested extensions, with tokens replaced, to the root of the completed QuestionnaireResponse' do
+        stub_fhirpath
+        respond_to_next_question(template_json(wrapper(coverage_information, criteria: "status = 'completed'")))
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)['status']).to eq('completed')
+        expect(response_extensions).to eq([instantiated_coverage_information])
+        expect(last_response.body).to_not include(wrapper_url)
+        expect(last_response.body).to_not include(inclusion_criteria_url)
+      end
+
+      it 'evaluates the inclusion criteria against the QuestionnaireResponse being returned' do
+        stub_fhirpath
+        respond_to_next_question(template_json(wrapper(coverage_information, criteria: "status = 'completed'")))
+
+        expect(
+          a_request(:post, /#{Regexp.quote(fhirpath_url)}/).with do |request|
+            request.uri.query_values['path'] == "status = 'completed'" &&
+              JSON.parse(request.body)['status'] == 'completed'
+          end
+        ).to have_been_made.once
+      end
+
+      it 'leaves the nested extensions out when the inclusion criteria are not met' do
+        stub_fhirpath(criteria_result: false)
+        respond_to_next_question(template_json(wrapper(coverage_information, criteria: "status = 'completed'")))
+
+        expect(last_response.status).to eq(200)
+        expect(response_extensions).to be_empty
+      end
+
+      it 'adds the nested extensions to every response when the wrapper has no inclusion criteria' do
+        stub_fhirpath
+        respond_to_next_question(template_json(wrapper(coverage_information)))
+
+        expect(response_extensions).to eq([instantiated_coverage_information])
+      end
+
+      it 'adds the extensions of each wrapper whose criteria are met' do
+        stub_request(:post, /#{Regexp.quote(fhirpath_url)}/).to_return do |request|
+          path = request.uri.query_values['path']
+          body = if path.include?('value.reference')
+                   [{ type: 'string', element: 'Coverage/cov1' }]
+                 else
+                   [{ type: 'boolean', element: path == 'yes' }]
+                 end
+          { status: 200, body: body.to_json, headers: { 'Content-Type' => 'application/json' } }
+        end
+        other = { url: 'https://example.org/other', valueString: 'not added' }
+        respond_to_next_question(template_json(wrapper(coverage_information, criteria: 'yes'),
+                                               wrapper(other, criteria: 'no')))
+
+        expect(response_extensions).to eq([instantiated_coverage_information])
+      end
+
+      it 'does not add an extension the QuestionnaireResponse already has' do
+        stub_fhirpath
+        request_body = JSON.parse(valid_nq_request_body)
+        request_body['parameter'].first['resource']['extension'] = [instantiated_coverage_information]
+        respond_to_next_question(template_json(wrapper(coverage_information)), request_body.to_json)
+
+        expect(response_extensions).to eq([instantiated_coverage_information])
+      end
+    end
   end
 end

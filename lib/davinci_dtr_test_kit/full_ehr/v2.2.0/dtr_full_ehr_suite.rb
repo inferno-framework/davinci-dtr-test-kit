@@ -21,6 +21,7 @@ require_relative 'resume/dtr_full_ehr_workflow_resume_group'
 require_relative 'workflows/dtr_full_ehr_workflow_adaptive_group'
 require_relative 'standard/dtr_full_ehr_workflow_standard_group'
 require_relative 'answer_origin/dtr_full_ehr_workflow_answer_origin_group'
+require_relative 'coverage_information/dtr_full_ehr_workflow_coverage_information_group'
 
 module DaVinciDTRTestKit
   class DTRFullEHRSuiteV220 < Inferno::TestSuite
@@ -128,6 +129,7 @@ module DaVinciDTRTestKit
       group from: :dtr_full_ehr_v220_workflow_adaptive
       group from: :dtr_full_ehr_v220_workflow_answer_origin
       group from: :dtr_full_ehr_v220_workflow_resume
+      group from: :dtr_full_ehr_v220_workflow_coverage_information
     end
 
     group do
