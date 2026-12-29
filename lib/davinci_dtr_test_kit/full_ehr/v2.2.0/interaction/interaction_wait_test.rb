@@ -312,7 +312,8 @@ module DaVinciDTRTestKit
 
       assert repeated_canonicals.empty?,
              "Input '#{input_title(input_name)}' contains more than one copy of the following Questionnaire(s): " \
-             "#{repeated_canonicals.uniq.join(', ')}. Include each Questionnaire (url and version) only once."
+             "#{repeated_canonicals.uniq.join(', ')}. Each Questionnaire (url and version) can be in only one " \
+             "'packagebundle', and only once as an entry in that bundle."
     end
 
     def next_question_templates

@@ -54,7 +54,7 @@ original Questionnaire for each `$next-question` request, so it checks for repea
 the interaction starts. This applies even when inclusion criteria mean that the copies
 would never be returned together. One QuestionnaireResponse in the bundle can still contain
 a copy of the Questionnaire, as adaptive forms do. The check runs before [tokens](#dynamic-tokens)
-are replaced, so it can't detect repeats when a `url` or `version` contains a token.
+are replaced, so it can't detect copies that only match once their tokens are replaced.
 
 Alternatively, the template can be a FHIR OperationOutcome if an error response
 is appropriate. [Tokens](#dynamic-tokens) are not instantiated within

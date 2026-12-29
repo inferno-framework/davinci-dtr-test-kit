@@ -155,7 +155,8 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
       expect(result.result).to eq('fail')
       expect(result.result_message).to eq(
         "Input 'qp_template' contains more than one copy of the following Questionnaire(s): " \
-        "#{form_url}|1.0.0. Include each Questionnaire (url and version) only once."
+        "#{form_url}|1.0.0. Each Questionnaire (url and version) can be in only one 'packagebundle', " \
+        'and only once as an entry in that bundle.'
       )
       expect(scratch[:short_circuit]).to eq(:skip)
     end
@@ -170,6 +171,13 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
 
     it 'fails when a placeholder expands to a Questionnaire that is in another bundle' do
       result = run_with_package_bundles([form], [placeholder])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when two placeholders expand to the same Questionnaire' do
+      result = run_with_package_bundles([placeholder], [placeholder])
 
       expect(result.result).to eq('fail')
       expect(result.result_message).to include("#{form_url}|1.0.0")
