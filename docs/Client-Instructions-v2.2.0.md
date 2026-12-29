@@ -65,8 +65,8 @@ to display and interact with the Questionnaire. However, it can and does check
 the client's requests and Inferno's simulated responses for conformance to
 DTR profiles and requirements.
 
-The Standard Questionnaire group replaces this general confirmation with specific
-visual inspections, described below.
+The Standard Questionnaire and Coverage Information groups replace this general
+confirmation with specific visual inspections, described below.
 
 ## Standard Questionnaire Tests Execution
 
@@ -164,6 +164,43 @@ saving and question 2 was not, and that after resuming, the requests still carri
 answer to question 1 and the QuestionnaireResponse was completed. Inferno also checks
 that the resumed $questionnaire-package request included a valid `changedsince`
 timestamp.
+
+## Coverage Information Tests Execution
+
+Group "2.5 Coverage Information" checks that the client handles the coverage
+information a payer returns on a completed adaptive QuestionnaireResponse. It must be
+executed after the group "1 Client Registration". Inferno always returns its Coverage
+Information Questionnaire, an adaptive Questionnaire with a single required question.
+Inferno's simulated payer has determined that the prior authorization requirements for
+the order are satisfied, so the question asks whether the prior authorization number
+should be issued. When it is answered, Inferno marks the QuestionnaireResponse
+`completed` and adds a `coverage-information` extension saying that the order is
+covered. If the answer is Yes, the extension also says that prior authorization is
+satisfied and includes the prior authorization number.
+
+Testers must launch DTR for an order, so that the client sends a DeviceRequest,
+MedicationRequest, NutritionOrder, ServiceRequest, Encounter, or Appointment with an id
+in the `order` parameter of `$questionnaire-package`. Inferno returns the Questionnaire
+only for such requests, and links the order to the QuestionnaireResponse in its
+`context` extension. Otherwise, Inferno responds with an OperationOutcome explaining
+that an order is needed.
+
+In the "User Action Required" dialog, testers launch DTR, answer Yes to the question,
+and continue the form until it is complete, then click the link to continue. Testers
+then keep the DTR client open and, in two visual inspection dialogs, follow the steps
+given and confirm, true or false, that:
+1. After the completed QuestionnaireResponse is saved, the order shows the coverage
+   information Inferno returned. The dialog lists its details.
+2. The DTR client lets the user flag the prior authorization number as not valid.
+
+Reporting that the DTR client did not behave as expected fails only that test, and
+Inferno still checks that the Questionnaire was completed, that the client launched DTR
+for an order, and that the `$questionnaire-package` and `$next-question` requests and
+responses are conformant. The visual inspections skip if Inferno did not return what
+they inspect: both skip when DTR was launched without an order, and the second skips
+when the question was answered No, because no prior authorization number was returned.
+Whether the client replaces or adds to coverage information already on the order is not
+tested by this group.
 
 ## Error Handling Tests Execution
 

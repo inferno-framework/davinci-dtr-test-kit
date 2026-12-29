@@ -320,8 +320,12 @@ module DaVinciDTRTestKit
       # ***********************************************************************
 
       def replace_tokens_in_item(item)
-        instantiated_json = replace_tokens_in_string(item.to_json, request_questionnaire_response)
-        FHIR::Questionnaire::Item.new(JSON.parse(instantiated_json))
+        replace_tokens_in_element(item, FHIR::Questionnaire::Item)
+      end
+
+      def replace_tokens_in_element(element, element_class)
+        instantiated_json = replace_tokens_in_string(element.to_json, request_questionnaire_response)
+        element_class.new(JSON.parse(instantiated_json))
       rescue JSON::ParserError => e
         if template_from_fixture?
           raise Inferno::Exceptions::TestSuiteImplementationException.new('dtr response template tokens', e.message)
@@ -348,6 +352,7 @@ module DaVinciDTRTestKit
            questionnaire_response_complete?(request_questionnaire, request_questionnaire_response)
           complete_questionnaire_response
         end
+        add_questionnaire_response_extensions_from_template
         use_inferno_next_question_url(request_questionnaire)
         request_questionnaire_response
       rescue FhirpathServiceError => e
@@ -412,6 +417,42 @@ module DaVinciDTRTestKit
 
       def complete_questionnaire_response
         request_questionnaire_response.status = 'completed'
+      end
+
+      # ***********************************************************************
+      # Add QuestionnaireResponse Extensions from Template
+      # ***********************************************************************
+
+      # Extensions nested in a questionnaire-response-extension extension on the template Questionnaire,
+      # such as a coverage-information extension with the payer's determination, are added to the root of
+      # the returned QuestionnaireResponse when the wrapper's inclusion criteria and request range are met.
+      # The criteria are evaluated against the QuestionnaireResponse being returned, after new items are
+      # added and its status is updated, so `status = 'completed'` adds them only to a completed response.
+      # An extension the QuestionnaireResponse already has, such as one the client echoes back, isn't
+      # added again.
+      def add_questionnaire_response_extensions_from_template
+        questionnaire_response_extension_wrappers.each do |wrapper|
+          next unless include_entity?(wrapper, request_questionnaire_response, '$next-question')
+
+          wrapped_extensions(wrapper).each do |extension|
+            next if request_questionnaire_response.extension.any? { |existing| existing.to_hash == extension.to_hash }
+
+            request_questionnaire_response.extension << extension
+          end
+        end
+      end
+
+      def questionnaire_response_extension_wrappers
+        questionnaire_template.extension.select do |extension|
+          extension.url == InfernoControlExtensions::QUESTIONNAIRE_RESPONSE_EXTENSION_URL
+        end
+      end
+
+      # The wrapper's own control extensions, such as its inclusion criteria, aren't added.
+      def wrapped_extensions(wrapper)
+        wrapper.extension
+          .reject { |extension| InfernoControlExtensions::ALL_URLS.include?(extension.url) }
+          .map { |extension| replace_tokens_in_element(extension, FHIR::Extension) }
       end
     end
   end

@@ -1,0 +1,137 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "inferno-coverage-information-adaptive-questionnaire",
+  "text": {
+    "status": "generated",
+    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\">A single-question adaptive questionnaire for demonstrating that a client shows the coverage information returned on a completed QuestionnaireResponse with the order it applies to, and lets the user flag the payer's prior authorization determination as not valid.</div>"
+  },
+  "extension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+      "valueUrl": "urn:inferno:dtr:simulated-payer-fhir-base"
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {
+        "system": "http://hl7.org/fhir/version-algorithm",
+        "code": "semver"
+      }
+    },
+    {
+      "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-questionnaire-response-extension",
+      "extension": [
+        {
+          "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+          "valueExpression": {
+            "description": "The completed response, when the user asked for the prior authorization number to be issued.",
+            "language": "text/fhirpath",
+            "expression": "status = 'completed' and item.where(linkId = 'issue-pa-number').answer.value.ofType(Coding).where(code = 'Y').exists()"
+          }
+        },
+        {
+          "url": "http://hl7.org/fhir/us/davinci-crd/StructureDefinition/ext-coverage-information",
+          "extension": [
+            {
+              "url": "coverage",
+              "valueReference": {
+                "reference": "{{extension.where(url = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage').value.reference}}",
+                "type": "Coverage"
+              }
+            },
+            {
+              "url": "covered",
+              "valueCode": "covered"
+            },
+            {
+              "url": "pa-needed",
+              "valueCode": "satisfied"
+            },
+            {
+              "url": "date",
+              "valueDate": "{{today()}}"
+            },
+            {
+              "url": "coverage-assertion-id",
+              "valueString": "INFERNO-CA-0001"
+            },
+            {
+              "url": "satisfied-pa-id",
+              "valueString": "INFERNO-PA-0001"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-questionnaire-response-extension",
+      "extension": [
+        {
+          "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/StructureDefinition/extension-inclusion-criteria",
+          "valueExpression": {
+            "description": "The completed response, when the user did not ask for the prior authorization number to be issued.",
+            "language": "text/fhirpath",
+            "expression": "status = 'completed' and item.where(linkId = 'issue-pa-number').answer.value.ofType(Coding).where(code = 'N').exists()"
+          }
+        },
+        {
+          "url": "http://hl7.org/fhir/us/davinci-crd/StructureDefinition/ext-coverage-information",
+          "extension": [
+            {
+              "url": "coverage",
+              "valueReference": {
+                "reference": "{{extension.where(url = 'http://hl7.org/fhir/us/davinci-dtr/StructureDefinition/qr-coverage').value.reference}}",
+                "type": "Coverage"
+              }
+            },
+            {
+              "url": "covered",
+              "valueCode": "covered"
+            },
+            {
+              "url": "date",
+              "valueDate": "{{today()}}"
+            },
+            {
+              "url": "coverage-assertion-id",
+              "valueString": "INFERNO-CA-0001"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "url": "https://inferno.healthit.gov/test-kits/davinci-dtr/Questionnaire/inferno-coverage-information-adaptive-questionnaire",
+  "version": "1.0.0",
+  "name": "InfernoCoverageInformationAdaptiveQuestionnaire",
+  "title": "Inferno Coverage Information Questionnaire (Adaptive)",
+  "status": "draft",
+  "subjectType": [
+    "Patient"
+  ],
+  "date": "2026-12-19",
+  "publisher": "Inferno",
+  "item": [
+    {
+      "linkId": "issue-pa-number",
+      "text": "Prior authorization requirements for this order have been satisfied. Would you like the prior authorization number to be issued?",
+      "type": "choice",
+      "required": true,
+      "answerOption": [
+        {
+          "valueCoding": {
+            "system": "http://terminology.hl7.org/CodeSystem/v2-0136",
+            "code": "Y",
+            "display": "Yes"
+          }
+        },
+        {
+          "valueCoding": {
+            "system": "http://terminology.hl7.org/CodeSystem/v2-0136",
+            "code": "N",
+            "display": "No"
+          }
+        }
+      ]
+    }
+  ]
+}

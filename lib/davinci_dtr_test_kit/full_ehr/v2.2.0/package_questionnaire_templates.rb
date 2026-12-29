@@ -13,7 +13,8 @@ module DaVinciDTRTestKit
   # include-in-package extension and the items that contain them (a marked item with no marked
   # children keeps all of them). Elements set on the placeholder, such as `id`, take precedence
   # over the template's, and the placeholder's other extensions are added to the template's,
-  # except for exact duplicates.
+  # except for exact duplicates. The template's questionnaire-response-extension extensions are
+  # left out, since they hold extensions for the QuestionnaireResponses that $next-question returns.
   #
   # Shared by the $questionnaire-package endpoint and the interaction wait test so that tester
   # templates can be checked before the interaction starts, and by the $next-question endpoint to
@@ -97,14 +98,22 @@ module DaVinciDTRTestKit
       end
       template_hash = template.to_hash
 
-      expanded = template_hash.except('item').merge(placeholder_hash.except('item'))
+      expanded = template_hash.except('item', 'extension').merge(placeholder_hash.except('item'))
       # Placeholders adapted from an existing package may repeat the template's extensions, such as
       # questionnaireAdaptive, which can appear only once.
-      extensions = ((template_hash['extension'] || []) + placeholder_extensions).uniq
+      extensions = (package_extensions(template_hash) + placeholder_extensions).uniq
       expanded['extension'] = extensions if extensions.present?
       items = package_items(template_hash['item'] || [])
       expanded['item'] = items if items.present?
       FHIR::Questionnaire.new(expanded)
+    end
+
+    # The template's extensions, without those it holds for the QuestionnaireResponses that
+    # $next-question returns.
+    def package_extensions(template_hash)
+      (template_hash['extension'] || []).reject do |extension|
+        extension['url'] == InfernoControlExtensions::QUESTIONNAIRE_RESPONSE_EXTENSION_URL
+      end
     end
 
     # Items marked include-in-package, along with the items that contain them. A marked item with no

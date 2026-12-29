@@ -92,6 +92,29 @@ RSpec.describe DaVinciDTRTestKit::PackageQuestionnaireTemplates do
       expect(expanded.extension.map(&:url)).to eq([adaptive_extension[:url]])
     end
 
+    it "leaves out the template's extensions for $next-question QuestionnaireResponses" do
+      template.extension << FHIR::Extension.new(
+        url: DaVinciDTRTestKit::InfernoControlExtensions::QUESTIONNAIRE_RESPONSE_EXTENSION_URL,
+        extension: [{ url: 'https://example.org/response-only', valueString: 'not in the package' }]
+      )
+      parameters = package_parameters(placeholder)
+      host.expand_template_placeholders(parameters)
+
+      expanded = parameters.parameter.first.resource.entry.first.resource
+      expect(expanded.extension.map(&:url)).to eq([adaptive_extension[:url]])
+    end
+
+    it 'leaves out the extension element when the template has only extensions for QuestionnaireResponses' do
+      template.extension = [FHIR::Extension.new(
+        url: DaVinciDTRTestKit::InfernoControlExtensions::QUESTIONNAIRE_RESPONSE_EXTENSION_URL,
+        extension: [{ url: 'https://example.org/response-only', valueString: 'not in the package' }]
+      )]
+      parameters = package_parameters(placeholder)
+      host.expand_template_placeholders(parameters)
+
+      expect(parameters.parameter.first.resource.entry.first.resource.extension).to be_empty
+    end
+
     it 'keeps all the children of a marked group that has no marked children' do
       template.item << FHIR::Questionnaire::Item.new(
         linkId: 'G2', type: 'group', extension: in_package,
