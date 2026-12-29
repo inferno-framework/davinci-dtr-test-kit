@@ -48,6 +48,14 @@ Adaptive Questionnaires within a 'packagebundle' can be
 [built from the `$next-question` template](#building-package-questionnaires-from-next-question-templates)
 instead of being copied into this template.
 
+Each Questionnaire (`url` and `version`) can appear in only one 'packagebundle', and
+only once as an entry in that bundle. Inferno uses the `url` and `version` to find the
+original Questionnaire for each `$next-question` request, so it checks for repeats before
+the interaction starts. This applies even when inclusion criteria mean that the copies
+would never be returned together. One QuestionnaireResponse in the bundle can still contain
+a copy of the Questionnaire, as adaptive forms do. The check runs before [tokens](#dynamic-tokens)
+are replaced, so it can't detect copies that only match once their tokens are replaced.
+
 Alternatively, the template can be a FHIR OperationOutcome if an error response
 is appropriate. [Tokens](#dynamic-tokens) are not instantiated within
 the OperationOutcome.

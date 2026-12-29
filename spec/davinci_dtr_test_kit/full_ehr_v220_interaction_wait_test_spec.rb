@@ -114,6 +114,107 @@ RSpec.describe DaVinciDTRTestKit::DTRFullEHRV220InteractionWaitTest do # rubocop
     end
   end
 
+  describe 'when checking the $questionnaire-package template for repeated Questionnaires' do
+    let(:scratch) { {} }
+    let(:form_url) { 'http://example.org/Questionnaire/form' }
+    let(:form) { { resourceType: 'Questionnaire', url: form_url, version: '1.0.0', status: 'active' } }
+    let(:form_v2) { form.merge(version: '2.0.0') }
+    let(:response_containing_form) do
+      { resourceType: 'QuestionnaireResponse', status: 'in-progress', contained: [form.merge(id: 'form')] }
+    end
+    let(:placeholder) do
+      {
+        resourceType: 'Questionnaire',
+        extension: [{
+          url: DaVinciDTRTestKit::InfernoControlExtensions::USE_NEXT_QUESTION_TEMPLATE_URL,
+          valueCanonical: form_url
+        }]
+      }
+    end
+
+    def run_with_package_bundles(*bundles, inclusion_criteria: [])
+      parameters = bundles.map do |resources|
+        entries = resources.map { |resource| { resource: } }
+        { name: 'packagebundle', resource: { resourceType: 'Bundle', type: 'collection', entry: entries } }
+      end
+      inclusion_criteria.each_with_index do |expression, index|
+        parameters[index][:extension] = [{
+          url: DaVinciDTRTestKit::InfernoControlExtensions::INCLUSION_CRITERIA_URL,
+          valueExpression: { language: 'text/fhirpath', expression: }
+        }]
+      end
+      qp_template = { resourceType: 'Parameters', parameter: parameters }.to_json
+
+      run(test_class, { client_id:, complete_questionnaires: 'true', qp_template:, nq_template: [form].to_json },
+          scratch)
+    end
+
+    it 'fails and flags downstream tests to skip when two bundles have the same Questionnaire' do
+      result = run_with_package_bundles([form], [form])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to eq(
+        "Input 'qp_template' contains more than one copy of the following Questionnaire(s): " \
+        "#{form_url}|1.0.0. Each Questionnaire (url and version) can be in only one 'packagebundle', " \
+        'and only once as an entry in that bundle.'
+      )
+      expect(scratch[:short_circuit]).to eq(:skip)
+    end
+
+    it 'fails when one bundle has the same Questionnaire in two entries' do
+      expect(run_with_package_bundles([form, form]).result).to eq('fail')
+    end
+
+    it 'fails when a QuestionnaireResponse contains a Questionnaire that is in another bundle' do
+      expect(run_with_package_bundles([form], [response_containing_form]).result).to eq('fail')
+    end
+
+    it 'fails when a placeholder expands to a Questionnaire that is in another bundle' do
+      result = run_with_package_bundles([form], [placeholder])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when two placeholders expand to the same Questionnaire' do
+      result = run_with_package_bundles([placeholder], [placeholder])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when inclusion criteria keep the copies from being returned together' do
+      result = run_with_package_bundles(
+        [form], [form],
+        inclusion_criteria: ["parameter.where(name = 'order').exists()", "parameter.where(name = 'order').empty()"]
+      )
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'fails when two QuestionnaireResponses in one bundle contain the same Questionnaire' do
+      result = run_with_package_bundles([form, response_containing_form, response_containing_form])
+
+      expect(result.result).to eq('fail')
+      expect(result.result_message).to include("#{form_url}|1.0.0")
+    end
+
+    it 'does not treat Questionnaires without a url as copies of each other' do
+      form_without_url = form.except(:url)
+
+      expect(run_with_package_bundles([form_without_url], [form_without_url]).result).to eq('wait')
+    end
+
+    it 'allows a QuestionnaireResponse to contain a Questionnaire from its own bundle' do
+      expect(run_with_package_bundles([form, response_containing_form]).result).to eq('wait')
+    end
+
+    it 'allows different versions of the same Questionnaire' do
+      expect(run_with_package_bundles([form], [form_v2]).result).to eq('wait')
+    end
+  end
+
   describe 'when no short_circuit_pass_input is configured' do
     it 'always proceeds to wait for the interaction' do
       result = run(always_run_test_class, { client_id: })

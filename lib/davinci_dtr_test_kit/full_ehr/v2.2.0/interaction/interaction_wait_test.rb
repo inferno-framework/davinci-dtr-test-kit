@@ -1,5 +1,6 @@
 require_relative '../../descriptions'
 require_relative '../../../urls'
+require_relative '../../../cross_suite/v2.2.0/questionnaire_helper'
 require_relative '../next_question_template_questionnaires'
 require_relative '../package_questionnaire_templates'
 require_relative '../../fixture_loader'
@@ -8,6 +9,7 @@ require_relative '../../short_circuit_interaction_verification'
 module DaVinciDTRTestKit
   class DTRFullEHRV220InteractionWaitTest < Inferno::Test
     include URLs
+    include QuestionnaireHelper
     include NextQuestionTemplateQuestionnaires
     include PackageQuestionnaireTemplates
     include ShortCircuitInteractionVerification
@@ -212,6 +214,7 @@ module DaVinciDTRTestKit
       validate_qp_response_template_input
       validate_nq_questionnaire_template_input
       validate_package_template_placeholders
+      validate_package_questionnaires_unique
       validate_supporting_resource_bundle_input(config.options[:library_bundle_input])
       validate_supporting_resource_bundle_input(config.options[:value_set_bundle_input])
     rescue Inferno::Exceptions::AssertionException => e
@@ -277,6 +280,40 @@ module DaVinciDTRTestKit
                "Input '#{title}' builds a Questionnaire from the $next-question template #{canonical}, " \
                'but no $next-question template Questionnaire has that url.'
       end
+    end
+
+    def validate_package_questionnaires_unique # rubocop:disable Metrics/CyclomaticComplexity
+      input_name = config.options[:qp_response_template_input]
+      return if input_name.blank?
+
+      parameters = FHIR.from_contents(send(input_name))
+      expand_template_placeholders(parameters)
+
+      earlier_bundle_canonicals = []
+      repeated_canonicals = []
+      package_bundles(parameters).each do |bundle|
+        resources = bundle.entry.map(&:resource)
+        questionnaires = resources.grep(FHIR::Questionnaire)
+        questionnaire_responses = resources.grep(FHIR::QuestionnaireResponse)
+        contained_questionnaires = questionnaire_responses.flat_map(&:contained).grep(FHIR::Questionnaire)
+
+        entry_canonicals = questionnaires.select(&:url).map { |entry| questionnaire_canonical_url(entry) }
+        contained_canonicals = contained_questionnaires.select(&:url).map { |copy| questionnaire_canonical_url(copy) }
+        bundle_canonicals = (entry_canonicals + contained_canonicals).uniq
+
+        bundle_canonicals.each do |canonical|
+          repeated = earlier_bundle_canonicals.include?(canonical) ||
+                     entry_canonicals.count(canonical) > 1 ||
+                     contained_canonicals.count(canonical) > 1
+          repeated_canonicals << canonical if repeated
+        end
+        earlier_bundle_canonicals.concat(bundle_canonicals)
+      end
+
+      assert repeated_canonicals.empty?,
+             "Input '#{input_title(input_name)}' contains more than one copy of the following Questionnaire(s): " \
+             "#{repeated_canonicals.uniq.join(', ')}. Each Questionnaire (url and version) can be in only one " \
+             "'packagebundle', and only once as an entry in that bundle."
     end
 
     def next_question_templates
